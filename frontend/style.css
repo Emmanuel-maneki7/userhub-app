@@ -2094,3 +2094,59 @@ tbody tr:hover { background-color: rgba(245, 185, 66, 0.035); }
     .collectible-name { font-size: 1.9rem; }
     .live-name { font-size: 1.6rem; }
 }
+
+/* ==========================================================================
+   29. ALL MODES: MODO DE JUEGO SORTEADO POR RONDA
+   ========================================================================== */
+.mode-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.35rem;
+    font-size: 0.85rem;
+    color: #a5b4fc;
+}
+.mode-line i { color: #818cf8; }
+.mode-line b {
+    font-family: var(--display);
+    font-size: 1.15rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: #e0e7ff;
+}
+.mode-reroll {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-left: 0.25rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 700;
+    color: #c7d2fe;
+    background: rgba(99, 102, 241, 0.12);
+    border: 1px solid rgba(99, 102, 241, 0.4);
+}
+.mode-reroll:hover { background: rgba(99, 102, 241, 0.25); color: #fff; }
+.mode-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    max-width: 100%;
+    margin-top: 0.25rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 5px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #c7d2fe;
+    background: rgba(99, 102, 241, 0.1);
+    border: 1px solid rgba(99, 102, 241, 0.35);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.direct-open .mode-line { margin-top: 0.15rem; }

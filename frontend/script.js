@@ -976,6 +976,7 @@ async function startNewEvent() {
         leaderboard: [],
         playoffs: null,
         songPool: songPool,
+        gameModePool: readModePool('event'),
         historyStates: []
     };
 
@@ -1168,6 +1169,123 @@ async function deleteHistoryEvent(index) {
     alert("Torneo eliminado del historial.");
 }
 
+// ===== ALL MODES: sorteo del modo de juego por ronda =====
+// evt.gameModePool = lista de modos (vacía = desactivado). Cada ronda guarda su "gameMode".
+const ALLMODES_TYPE = { event: 'SWISS', direct: 'DIRECT', score: 'SCORE' };
+
+function readModePool(prefix) {
+    const t = document.getElementById(`${prefix}-allmodes-toggle`);
+    if (!t || !t.checked) return [];
+    return parseSongList((document.getElementById(`${prefix}-mode-list-input`) || {}).value);
+}
+
+function toggleAllModesBox(prefix) {
+    const t = document.getElementById(`${prefix}-allmodes-toggle`);
+    const box = document.getElementById(`${prefix}-mode-list-box`);
+    if (box) box.classList.toggle('hidden', !(t && t.checked));
+}
+
+function fillModeForm(prefix, evt) {
+    const pool = (evt && evt.gameModePool) || [];
+    const t = document.getElementById(`${prefix}-allmodes-toggle`);
+    const ta = document.getElementById(`${prefix}-mode-list-input`);
+    if (t) t.checked = pool.length > 0;
+    if (ta && pool.length > 0) ta.value = pool.join('\n');
+    toggleAllModesBox(prefix);
+}
+
+function pickMode(evt, avoid = []) {
+    const pool = evt && evt.gameModePool;
+    if (!pool || pool.length === 0) return null;
+    let candidates = pool.filter(m => !avoid.includes(m));
+    if (candidates.length === 0) candidates = pool;
+    return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
+// Todas las rondas del torneo activo (para poner o quitar modos de una vez)
+function allEventRounds(evt) {
+    const out = [];
+    (evt.swissRounds || []).forEach(r => out.push(r));
+    if (evt.playoffs && evt.playoffs.rounds) evt.playoffs.rounds.forEach(r => out.push(r));
+    if (evt.direct) {
+        const d = evt.direct;
+        (d.upper || []).forEach(r => out.push(r));
+        (d.lower || []).forEach(r => out.push(r));
+        if (d.gf) out.push(d.gf);
+        if (d.gfReset) out.push(d.gfReset);
+    }
+    (evt.scoreRounds || []).forEach(r => out.push(r));
+    return out;
+}
+
+function updateModesFromAdmin(prefix) {
+    const evt = state.activeEvent;
+    if (!evt || evt.type !== ALLMODES_TYPE[prefix] && !(prefix === 'event' && !evt.type)) {
+        alert('No hay un torneo activo de este formato. Los modos se guardarán al crear el evento.');
+        return;
+    }
+    const t = document.getElementById(`${prefix}-allmodes-toggle`);
+    const pool = readModePool(prefix);
+    if (t && t.checked && pool.length === 0) {
+        alert('Escribe al menos un modo en la lista.');
+        return;
+    }
+    saveHistoryState();
+    evt.gameModePool = pool;
+    allEventRounds(evt).forEach(r => {
+        if (pool.length === 0) delete r.gameMode;
+        else if (!r.gameMode || !pool.includes(r.gameMode)) r.gameMode = pickMode(evt);
+    });
+    saveState();
+    refreshTournamentViews();
+    alert(pool.length ? `All Modes activado: ${pool.length} modo(s) para sortear en cada ronda.` : 'All Modes desactivado: solo se sortean canciones.');
+}
+
+// Línea "Modo: X" que acompaña a la canción
+function modeLineHTML(mode, opts = {}) {
+    if (!mode) return '';
+    const reroll = opts.reroll
+        ? `<button onclick="${opts.reroll}" class="mode-reroll" title="Re-sortear modo"><i class="ph-bold ph-shuffle"></i> Modo</button>`
+        : '';
+    return `<span class="mode-line"><i class="ph-fill ph-game-controller"></i> Modo: <b>${escapeHtml(mode)}</b>${reroll}</span>`;
+}
+
+function modeChipHTML(mode) {
+    return mode ? `<span class="mode-chip"><i class="ph-fill ph-game-controller"></i> ${escapeHtml(mode)}</span>` : '';
+}
+
+function reRollRoundMode(roundIndex) {
+    const evt = state.activeEvent;
+    const r = evt && evt.swissRounds && evt.swissRounds[roundIndex];
+    if (!r) return;
+    saveHistoryState();
+    r.gameMode = pickMode(evt, [r.gameMode]);
+    saveState();
+    refreshTournamentViews();
+}
+
+function rerollDirectMode(group, idx) {
+    const evt = state.activeEvent;
+    if (!evt || evt.type !== 'DIRECT' || !evt.direct) return;
+    const d = evt.direct;
+    const r = group === 'U' ? d.upper[idx] : group === 'L' ? d.lower[idx] : group === 'GF' ? d.gf : d.gfReset;
+    if (!r) return;
+    saveHistoryState();
+    r.gameMode = pickMode(evt, [r.gameMode]);
+    saveState();
+    refreshTournamentViews();
+}
+
+function rerollScoreMode(idx) {
+    const evt = state.activeEvent;
+    const r = evt && evt.scoreRounds && evt.scoreRounds[idx];
+    if (!r) return;
+    saveHistoryState();
+    r.gameMode = pickMode(evt, [r.gameMode]);
+    saveState();
+    refreshTournamentViews();
+}
+
 function getRandomSong() {
     if (!state.activeEvent || !state.activeEvent.songPool || state.activeEvent.songPool.length === 0) {
         return "Canción Libre (Sin lista configurada)";
@@ -1246,6 +1364,7 @@ function generatePairingsForRound(roundNum) {
         roundNumber: roundNum,
         matches,
         currentSong: getRandomSong(),
+        gameMode: pickMode(evt),
         songRollId: Date.now(),
         isCompleted: false
     });
@@ -1401,7 +1520,7 @@ async function createPlayoffs() {
 
     evt.playoffs = {
         topCount,
-        rounds: [{ roundName: firstName, matches: roundMatches, currentSong: getRandomSong() }],
+        rounds: [{ roundName: firstName, matches: roundMatches, currentSong: getRandomSong(), gameMode: pickMode(evt) }],
         champion: null
     };
 
@@ -1452,7 +1571,8 @@ function setPlayoffWinner(roundIdx, matchIdx, winnerId) {
             po.rounds.push({
                 roundName: winners.length === 2 ? 'GRAN FINAL' : (winners.length === 4 ? 'SEMIFINAL' : `Ronda ${roundIdx + 2}`),
                 matches: nextMatches,
-                currentSong: getRandomSong()
+                currentSong: getRandomSong(),
+                gameMode: pickMode(evt)
             });
         }
     }
@@ -1649,7 +1769,8 @@ function buildDirectBracket(evt, prev) {
             }
         }
         const song = (compatible && prev.upper[r - 1]) ? prev.upper[r - 1].song : drawU();
-        upper.push({ round: r, name: directUpperName(r, k, hasLower), song, matches });
+        const gameMode = (compatible && prev.upper[r - 1] && prev.upper[r - 1].gameMode) || pickMode(evt);
+        upper.push({ round: r, name: directUpperName(r, k, hasLower), song, gameMode, matches });
     }
 
     // ---- Lower Bracket (doble eliminación)
@@ -1675,7 +1796,8 @@ function buildDirectBracket(evt, prev) {
                 matches.push(newDirectMatch(`L${j}-${i}`, null, null, srcA, srcB));
             }
             const song = (compatible && prev.lower[j - 1]) ? prev.lower[j - 1].song : drawL();
-            lower.push({ round: j, name: j === total ? 'LOWER FINAL' : `Lower R${j}`, song, matches });
+            const gameMode = (compatible && prev.lower[j - 1] && prev.lower[j - 1].gameMode) || pickMode(evt);
+            lower.push({ round: j, name: j === total ? 'LOWER FINAL' : `Lower R${j}`, song, gameMode, matches });
         }
     }
 
@@ -1686,6 +1808,7 @@ function buildDirectBracket(evt, prev) {
         gf = {
             name: 'GRAN FINAL',
             song,
+            gameMode: (compatible && prev.gf && prev.gf.gameMode) || pickMode(evt),
             matches: [newDirectMatch('GF-0', null, null, wSrc('U', k, 0), wSrc('L', 2 * (k - 1), 0))]
         };
     }
@@ -1764,6 +1887,7 @@ function recomputeDirect(evt) {
             d.gfReset = {
                 name: 'GRAN FINAL · RESET',
                 song: prevReset ? prevReset.song : pickDirectSong(evt.songPool, [d.gf.song]),
+                gameMode: (prevReset && prevReset.gameMode) || pickMode(evt),
                 matches: [m2]
             };
             const o2 = matchOutcome(m2);
@@ -1858,6 +1982,7 @@ async function startDirectEvent() {
         participants: [],
         songPool,
         lowerSongPool,
+        gameModePool: readModePool('direct'),
         direct: null,
         // Campos del formato suizo (vacíos) para que el resto del código no falle
         maxSwissRounds: 0,
@@ -2064,6 +2189,7 @@ function syncDirectUI() {
         const ti = document.getElementById('direct-title-input');
         if (up) up.value = (evt.songPool || []).join('\n');
         if (lo) lo.value = (evt.lowerSongPool || []).join('\n');
+        fillModeForm('direct', evt);
         if (ti && !ti.value) ti.value = evt.title;
     }
 
@@ -2131,10 +2257,12 @@ function directRoundHTML(round, group, idx, isAdmin, hideByeMatches) {
             <div class="text-center mb-3 space-y-1">
                 <h5 class="text-xs font-extrabold text-wine-400 uppercase">${escapeHtml(round.name)}</h5>
                 ${showSong && round.song ? `<span class="direct-song">🎵 ${escapeHtml(round.song)}</span>` : ''}
+                ${showSong ? modeChipHTML(round.gameMode) : ''}
                 ${isAdmin ? `
                     <button onclick="rerollDirectSong('${group}', ${idx})" class="direct-reroll">
                         <i class="ph-bold ph-shuffle"></i> Re-sortear
                     </button>
+                    ${round.gameMode ? `<button onclick="rerollDirectMode('${group}', ${idx})" class="direct-reroll"><i class="ph-bold ph-game-controller"></i> Modo</button>` : ''}
                 ` : ''}
             </div>
             <div class="direct-matches">
@@ -2152,7 +2280,7 @@ function getOpenDirectRounds(evt) {
         if (!rd) return;
         const open = rd.matches.some(m =>
             m.playerA && m.playerB && !isBye(m.playerA) && !isBye(m.playerB) && !matchOutcome(m));
-        if (open) out.push({ label: rd.name, song: rd.song });
+        if (open) out.push({ label: rd.name, song: rd.song, gameMode: rd.gameMode });
     };
     d.upper.forEach(add);
     d.lower.forEach(add);
@@ -2170,6 +2298,7 @@ function directOpenRoundsHTML(evt) {
                 <div class="direct-open">
                     <span class="direct-open-label">${escapeHtml(o.label)} · en juego</span>
                     <span class="direct-open-song">🎵 ${escapeHtml(o.song)}</span>
+                    ${modeLineHTML(o.gameMode)}
                 </div>
             `).join('')}
         </div>
@@ -2321,7 +2450,8 @@ function buildScoreRooms(participants) {
 
 function newScoreRound(evt, number) {
     const used = (evt.scoreRounds || []).map(r => r.song);
-    return { number, song: pickDirectSong(evt.songPool, used), songRollId: Date.now(), scores: {}, beat: {} };
+    const usedModes = (evt.scoreRounds || []).map(r => r.gameMode).filter(Boolean);
+    return { number, song: pickDirectSong(evt.songPool, used), gameMode: pickMode(evt, usedModes), songRollId: Date.now(), scores: {}, beat: {} };
 }
 
 // ===== MODO DEL TORNEO: puntos libres o Beat Up (posición + perfect) =====
@@ -2564,6 +2694,7 @@ function scoreSongBannerHTML(evt, round, isAdmin) {
                 <div>
                     <span class="text-xs font-extrabold uppercase text-amber-400 tracking-wider block">La canción de la ronda ${round.number} es:</span>
                     <span class="song-text text-lg font-black text-white">${escapeHtml(round.song)}</span>
+                    ${modeLineHTML(round.gameMode, isAdmin ? { reroll: `rerollScoreMode(${round.number - 1})` } : {})}
                 </div>
             </div>
             ${isAdmin ? `
@@ -2723,6 +2854,7 @@ async function startScoreEvent() {
         beatConfig: readBeatConfigFromForm(),
         participants: [],
         songPool,
+        gameModePool: readModePool('score'),
         rooms: [],
         totalRounds: 3,
         currentRound: 0,
@@ -3165,6 +3297,7 @@ function syncScoreUI() {
         const so = document.getElementById('score-song-list-input');
         if (ti && !ti.value) ti.value = evt.title;
         if (so) so.value = (evt.songPool || []).join('\n');
+        fillModeForm('score', evt);
         scoreModeSelected = scoreMode(evt);
         applyScoreModeUI(scoreModeSelected);
         fillBeatConfigForm(beatConfig(evt));
@@ -3730,6 +3863,7 @@ function renderTournamentAdmin() {
                         <div>
                             <span class="text-xs font-extrabold uppercase text-amber-400 tracking-wider block">La canción de esta ronda es:</span>
                             <span class="song-text text-lg font-black text-white">${escapeHtml(roundObj.currentSong)}</span>
+                            ${modeLineHTML(roundObj.gameMode, { reroll: `reRollRoundMode(${state.activeEvent.currentRound - 1})` })}
                         </div>
                     </div>
                     <button onclick="reRollRoundSong(${state.activeEvent.currentRound - 1})" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-bold shadow-md flex items-center space-x-1">
@@ -3902,6 +4036,7 @@ async function renderUserEventsView(skipFetch = false) {
                     <div>
                         <span class="text-xs font-black uppercase text-amber-400 tracking-widest block">La canción de esta ronda es:</span>
                         <h2 class="song-text text-xl sm:text-2xl font-black text-white drop-shadow">${escapeHtml(currentSwissRound.currentSong)}</h2>
+                        ${modeLineHTML(currentSwissRound.gameMode)}
                     </div>
                 </div>
             ` : ''}
@@ -4016,7 +4151,7 @@ function renderPlayoffsBracketHTML(playoffs, isAdminControl = false) {
                                 <span class="text-[10px] text-amber-400 font-bold block mt-1 bg-amber-950/60 px-2 py-0.5 rounded border border-amber-800/60">
                                     🎵 ${escapeHtml(round.currentSong)}
                                 </span>
-                            ` : ''}
+                            ` : ''}${modeChipHTML(round.gameMode)}
                         </div>
                         <div class="bracket-matches flex flex-col justify-around flex-1 gap-6">
                             ${round.matches.map((m, mIdx) => {
@@ -5762,6 +5897,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderHomeStats();
         if (state.activeEvent && document.getElementById('event-song-list-input')) {
             document.getElementById('event-song-list-input').value = (state.activeEvent.songPool || []).join('\n');
+            if (!state.activeEvent.type || state.activeEvent.type === 'SWISS') fillModeForm('event', state.activeEvent);
         }
     });
     navigateTo('view-home');
