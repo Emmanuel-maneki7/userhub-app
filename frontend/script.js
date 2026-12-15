@@ -210,25 +210,46 @@ function resetPasswordToggles() {
     });
 }
 
-// Si el servidor rechaza una acción por permisos, se muestra el motivo en vez de fallar en silencio
-(function patchFetchForPermissionErrors() {
+// Todas las peticiones al backend llevan el token de sesión.
+// Si el servidor rechaza la acción, se muestra el motivo en vez de fallar en silencio.
+(function patchFetchForAuth() {
     const nativeFetch = window.fetch ? window.fetch.bind(window) : null;
     if (!nativeFetch) return;
     let lastToast = 0;
     window.fetch = async function (input, init) {
+        const url = typeof input === 'string' ? input : (input && input.url) || '';
+        const token = (typeof state !== 'undefined' && state.currentUser && state.currentUser.token) || null;
+        const isApi = typeof API_BASE !== 'undefined' && url.indexOf(API_BASE) === 0;
+        if (isApi && token) {
+            init = Object.assign({}, init);
+            const headers = new Headers(init.headers || {});
+            if (!headers.has('Authorization')) headers.set('Authorization', 'Bearer ' + token);
+            init.headers = headers;
+        }
         const res = await nativeFetch(input, init);
         try {
             const method = String((init && init.method) || 'GET').toUpperCase();
-            if ((res.status === 401 || res.status === 403) && method !== 'GET' && Date.now() - lastToast > 4000) {
+            const isLogin = url.indexOf('/users/login') !== -1;
+            if (isApi && !isLogin && res.status === 401 && state.currentUser) {
+                if (Date.now() - lastToast > 4000) {
+                    lastToast = Date.now();
+                    showToast('Tu sesión expiró. Vuelve a iniciar sesión para continuar.', 'warning');
+                }
+                state.currentUser = null;
+                saveState();
+                if (typeof renderNavActions === 'function') renderNavActions();
+                navigateTo('view-login');
+            } else if (isApi && res.status === 403 && method !== 'GET' && Date.now() - lastToast > 4000) {
                 lastToast = Date.now();
-                showToast(`El servidor rechazó la acción (error ${res.status}). Tu backend no está dejando hacer esto al rol actual: debe permitir también el rol MODERATOR en esa ruta.`, 'error');
+                showToast('No tienes permisos para hacer esta acción.', 'error');
             }
         } catch (e) { /* ignorar */ }
         return res;
     };
 })();
 
-const API_BASE = 'https://userhub-app.onrender.com/api';
+// Para probar con un backend local, define window.UH_API_BASE = 'http://localhost:3000/api' antes de cargar este archivo
+const API_BASE = window.UH_API_BASE || 'https://userhub-app.onrender.com/api';
 const API_URL = `${API_BASE}/users`;
 
 let state = {
@@ -248,6 +269,15 @@ let state = {
 };
 
 let activeTabId = null;
+
+// Las sesiones guardadas antes de la actualización de seguridad no tienen token: se pide iniciar sesión de nuevo
+if (state.currentUser && !state.currentUser.token) {
+    state.currentUser = null;
+    localStorage.removeItem('uh_current_user');
+    window.addEventListener('load', () => {
+        setTimeout(() => { try { showToast('Por seguridad, vuelve a iniciar sesión.', 'info'); } catch (e) { /* ignorar */ } }, 800);
+    });
+}
 
 // Solo admin/mod conservan el evento activo en localStorage; el resto siempre lo pide al servidor
 if (!isPrivilegedUser()) {
@@ -536,6 +566,19 @@ function navigateTo(viewId) {
     if (viewId === 'view-profile-edit') fillProfileEditForm();
 }
 
+// Vista visible ahora mismo (para marcar el enlace activo de la barra)
+function currentViewId() {
+    const v = Array.from(document.querySelectorAll('.view-section')).find(s => !s.classList.contains('hidden'));
+    return v ? v.id : 'view-home';
+}
+
+function navLinkHTML(view, icon, label, extraClass = '') {
+    const active = currentViewId() === view ? ' active' : '';
+    return `<button type="button" onclick="navigateTo('${view}')" class="nav-link${active}${extraClass ? ' ' + extraClass : ''}" title="${label}">
+                <i class="ph-bold ${icon}"></i><span>${label}</span>
+            </button>`;
+}
+
 function renderNavActions() {
     const navContainer = document.getElementById('nav-actions');
     const ctaButtons = document.getElementById('home-cta-buttons');
@@ -543,69 +586,60 @@ function renderNavActions() {
 
     if (state.currentUser) {
         const isPrivileged = isPrivilegedUser();
+        const cu = state.currentUser;
+        const profileActive = ['view-profile-card', 'view-profile-edit'].includes(currentViewId()) ? ' active' : '';
         navContainer.innerHTML = `
-            <span class="text-xs text-wine-300 hidden sm:inline">Hola, <b class="text-wine-400">${escapeHtml(state.currentUser.nickname)}</b> ${roleChipHTML()}</span>
-            <button onclick="navigateTo('view-events')" class="px-3 py-1.5 rounded-lg bg-wine-950 hover:bg-wine-900 text-wine-200 text-xs font-semibold flex items-center space-x-1 border border-wine-800">
-                <i class="ph-bold ph-calendar-star"></i> <span>Eventos</span>
-            </button>
-            <button onclick="navigateTo('view-tiers')" class="px-3 py-1.5 rounded-lg bg-wine-950 hover:bg-wine-900 text-wine-200 text-xs font-semibold flex items-center space-x-1 border border-wine-800">
-                <i class="ph-bold ph-ranking"></i> <span>Tabla Tiers</span>
-            </button>
+            ${navLinkHTML('view-events', 'ph-calendar-star', 'Eventos')}
+            ${navLinkHTML('view-tiers', 'ph-ranking', 'Tiers')}
+            ${liveNavButtonHTML()}
             ${isPrivileged ? `
-                <button onclick="navigateTo('view-event-history')" class="px-3 py-1.5 rounded-lg bg-wine-950 hover:bg-wine-900 text-wine-200 text-xs font-semibold flex items-center space-x-1 border border-wine-800">
-                    <i class="ph-bold ph-clock-counter-clockwise"></i> <span>Historial</span>
-                </button>
-                <button onclick="navigateTo('view-tournaments')" class="px-3 py-1.5 rounded-lg bg-wine-950 hover:bg-wine-900 text-amber-300 text-xs font-semibold flex items-center space-x-1 border border-amber-800/60">
-                    <i class="ph-bold ph-trophy"></i> <span>Control de Torneos</span>
-                </button>
-${liveNavButtonHTML()}
-                <button onclick="navigateTo('view-admin')" class="px-3 py-1.5 rounded-lg bg-wine-700 hover:bg-wine-600 text-white text-xs font-semibold flex items-center space-x-1 shadow-md shadow-wine-900/40">
-                    <i class="ph-bold ph-shield-check"></i> <span>Panel Admin</span>
-                </button>
-            ` : liveNavButtonHTML()}
-            <button onclick="navigateTo('view-profile-card')" class="px-3 py-1.5 rounded-lg bg-wine-950 hover:bg-wine-900 text-wine-200 text-xs font-semibold flex items-center space-x-1 border border-wine-800">
-                <i class="ph-bold ph-user"></i> <span>Mi Perfil</span>
+                <span class="nav-sep" aria-hidden="true"></span>
+                ${navLinkHTML('view-tournaments', 'ph-trophy', 'Torneos')}
+                ${navLinkHTML('view-event-history', 'ph-clock-counter-clockwise', 'Historial')}
+                ${navLinkHTML('view-admin', 'ph-shield-check', 'Admin')}
+            ` : ''}
+            <span class="nav-sep" aria-hidden="true"></span>
+            <button type="button" onclick="navigateTo('view-profile-card')" class="nav-user${profileActive}" title="Mi perfil">
+                <img src="${escapeHtml(cu.avatar || 'https://i.imgur.com/6VBx3io.png')}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="">
+                <span class="nav-user-name">${escapeHtml(cu.nickname)}</span>${roleChipHTML()}
             </button>
-            <button onclick="handleLogout()" class="px-3 py-1.5 rounded-lg bg-red-950/40 hover:bg-red-900/50 text-red-400 text-xs font-semibold flex items-center space-x-1 border border-red-900/50">
-                <i class="ph-bold ph-sign-out"></i> <span>Salir</span>
+            <button type="button" onclick="handleLogout()" class="nav-link nav-logout" title="Cerrar sesión" aria-label="Cerrar sesión">
+                <i class="ph-bold ph-sign-out"></i><span class="sr-label">Salir</span>
             </button>
         `;
 
         if (ctaButtons) {
             ctaButtons.innerHTML = `
-                <button onclick="navigateTo('view-events')" class="px-6 py-3 rounded-xl bg-wine-700 hover:bg-wine-600 text-white font-semibold transition-all shadow-lg shadow-wine-900/50 hover:scale-[1.02] flex items-center space-x-2">
-                    <i class="ph-bold ph-calendar-star text-lg"></i>
-                    <span>Ver Eventos en Vivo</span>
+                <button onclick="navigateTo('view-events')" class="btn btn-primary">
+                    <i class="ph-bold ph-calendar-star"></i>
+                    <span>Ver eventos en vivo</span>
                 </button>
-                <button onclick="navigateTo('view-tiers')" class="px-6 py-3 rounded-xl bg-wine-950 hover:bg-wine-900 text-slate-200 font-semibold border border-wine-800 transition-all hover:scale-[1.02] flex items-center space-x-2">
-                    <i class="ph-bold ph-ranking text-lg"></i>
-                    <span>Ver Tabla Tiers</span>
+                <button onclick="navigateTo('view-tiers')" class="btn btn-ghost">
+                    <i class="ph-bold ph-ranking"></i>
+                    <span>Ver tabla de Tiers</span>
                 </button>
             `;
         }
     } else {
         navContainer.innerHTML = `
-            <button onclick="navigateTo('view-tiers')" class="px-3 py-1.5 rounded-lg bg-wine-950 hover:bg-wine-900 text-wine-200 text-xs font-semibold flex items-center space-x-1 border border-wine-800">
-                <i class="ph-bold ph-ranking"></i> <span>Tabla Tiers</span>
-            </button>
+            ${navLinkHTML('view-tiers', 'ph-ranking', 'Tiers')}
             ${liveNavButtonHTML()}
-            <button onclick="navigateTo('view-login')" class="px-3 py-1.5 rounded-lg bg-wine-950 hover:bg-wine-900 text-slate-200 text-xs font-semibold flex items-center space-x-1 border border-wine-800">
-                <i class="ph-bold ph-sign-in"></i> <span>Iniciar Sesión</span>
-            </button>
-            <button onclick="navigateTo('view-register')" class="px-3 py-1.5 rounded-lg bg-wine-700 hover:bg-wine-600 text-white text-xs font-semibold">
-                <i class="ph-bold ph-user-plus"></i> <span>Registrarse</span>
+            <span class="nav-sep" aria-hidden="true"></span>
+            ${navLinkHTML('view-login', 'ph-sign-in', 'Iniciar sesión')}
+            <button type="button" onclick="navigateTo('view-register')" class="nav-cta" title="Registrarse">
+                <i class="ph-bold ph-user-plus"></i><span>Registrarse</span>
             </button>
         `;
 
         if (ctaButtons) {
             ctaButtons.innerHTML = `
-                <button onclick="navigateTo('view-register')" class="px-6 py-3 rounded-xl bg-wine-700 hover:bg-wine-600 text-white font-semibold transition-all shadow-lg shadow-wine-900/50 hover:scale-[1.02] flex items-center space-x-2">
-                    <i class="ph-bold ph-user-plus text-lg"></i>
-                    <span>Registrarse Ahora</span>
+                <button onclick="navigateTo('view-register')" class="btn btn-primary">
+                    <i class="ph-bold ph-user-plus"></i>
+                    <span>Crear cuenta</span>
                 </button>
-                <button onclick="navigateTo('view-tiers')" class="px-6 py-3 rounded-xl bg-wine-950 hover:bg-wine-900 text-slate-200 font-semibold border border-wine-800 transition-all hover:scale-[1.02] flex items-center space-x-2">
-                    <i class="ph-bold ph-ranking text-lg"></i>
-                    <span>Ver Tabla Tiers</span>
+                <button onclick="navigateTo('view-tiers')" class="btn btn-ghost">
+                    <i class="ph-bold ph-ranking"></i>
+                    <span>Ver tabla de Tiers</span>
                 </button>
             `;
         }
@@ -2336,7 +2370,7 @@ function renderScoreAdmin() {
             ${scoreRoomsHTML(evt, scoreViewRound, true)}
         </div>
 
-        <div id="score-standings-admin" class="bg-[#090507] border border-wine-900 rounded-xl p-4">
+        <div id="score-standings-admin" class="bg-[#0c0c0e] border border-wine-900 rounded-xl p-4">
             ${scoreStandingsInner(evt)}
         </div>
     `;
@@ -2370,7 +2404,7 @@ function renderScoreUserHTML(evt) {
                 </div>
             `}
 
-            <div class="bg-[#090507] border border-wine-900 rounded-xl p-4">
+            <div class="bg-[#0c0c0e] border border-wine-900 rounded-xl p-4">
                 ${scoreStandingsInner(evt)}
             </div>
         </div>
@@ -2383,7 +2417,7 @@ function scoreHistoryHTML(evt) {
         ${scorePodiumHTML(evt.winners)}
         <div>
             <h4 class="text-xs font-bold text-wine-300 uppercase mb-2">Tabla de Posiciones Final</h4>
-            <div class="bg-[#090507] border border-wine-900 rounded-xl p-4">
+            <div class="bg-[#0c0c0e] border border-wine-900 rounded-xl p-4">
                 ${scoreStandingsInner(evt)}
             </div>
         </div>
@@ -3365,10 +3399,7 @@ function copyLiveLink() {
 // ---------------------------------------------------------------------
 function liveNavButtonHTML() {
     const on = !!(state.live && state.live.on);
-    return `
-                <button onclick="navigateTo('view-live')" class="px-3 py-1.5 rounded-lg bg-wine-950 hover:bg-wine-900 ${on ? 'text-red-300 border-red-700/70 nav-live-on' : 'text-wine-200 border-wine-800'} text-xs font-semibold flex items-center space-x-1 border" title="En vivo">
-                    <i class="ph-bold ph-broadcast"></i> <span>En vivo</span>
-                </button>`;
+    return navLinkHTML('view-live', 'ph-broadcast', 'En vivo', on ? 'nav-live-on' : '');
 }
 
 function renderLiveBanner() {
@@ -3395,7 +3426,7 @@ function swissStandingsHTML(evt) {
     const roundsPlayed = (evt.swissRounds || []).length;
 
     return `
-        <div class="bg-[#090507] border border-wine-900 rounded-xl p-4">
+        <div class="bg-[#0c0c0e] border border-wine-900 rounded-xl p-4">
             <div class="flex items-center justify-between border-b border-wine-900 pb-2 mb-3">
                 <h5 class="text-sm font-bold text-wine-300">Tabla de Posiciones Suizo</h5>
                 <span class="text-[10px] text-slate-400">${roundsPlayed} ${roundsPlayed === 1 ? 'ronda jugada' : 'rondas jugadas'}</span>
@@ -3506,7 +3537,7 @@ function renderTournamentAdmin() {
                 </div>
             ` : ''}
 
-            <div class="bg-[#090507] border border-wine-900 rounded-xl p-4">
+            <div class="bg-[#0c0c0e] border border-wine-900 rounded-xl p-4">
                 <div class="grid grid-cols-2 text-center font-bold text-wine-300 text-xs border-b border-wine-900 pb-2 mb-4">
                     <span>A</span>
                     <span>B</span>
@@ -3544,7 +3575,7 @@ function renderTournamentAdmin() {
                 </div>
             </div>
 
-            <div class="bg-[#090507] border border-wine-900 rounded-xl p-4">
+            <div class="bg-[#0c0c0e] border border-wine-900 rounded-xl p-4">
                 <div class="flex items-center justify-between border-b border-wine-900 pb-2 mb-3">
                     <h5 class="text-sm font-bold text-wine-300">Tabla de Posiciones Suizo</h5>
                     <button onclick="createPlayoffs()" class="px-4 py-1.5 bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs rounded-lg shadow-lg">
@@ -3684,7 +3715,7 @@ async function renderUserEventsView(skipFetch = false) {
                                 const isWinB = m.playerB && String(m.winnerId) === String(m.playerB.id);
 
                                 return `
-                                    <div class="flex items-center justify-between p-4 rounded-xl bg-[#090507] border border-wine-900 shadow-lg">
+                                    <div class="flex items-center justify-between p-4 rounded-xl bg-[#0c0c0e] border border-wine-900 shadow-lg">
                                         <div class="flex items-center space-x-3 ${isWinA ? 'text-green-400 font-black' : (m.winnerId ? 'text-red-500/70' : 'text-slate-200')}">
                                             ${m.playerA.isBot ? '<span class="text-xl">🤖</span>' : `<img src="${escapeHtml(m.playerA.avatar)}" class="w-8 h-8 rounded-full object-cover border border-wine-800">`}
                                             <span class="text-sm font-bold">${escapeHtml(m.playerA.name)}</span>
@@ -3704,7 +3735,7 @@ async function renderUserEventsView(skipFetch = false) {
 
                     <div>
                         <h4 class="text-sm font-bold text-wine-300 uppercase tracking-wider mb-4">Tabla de Posiciones</h4>
-                        <div class="bg-[#090507] border border-wine-900 rounded-xl p-4">
+                        <div class="bg-[#0c0c0e] border border-wine-900 rounded-xl p-4">
                             <table class="w-full text-left text-xs">
                                 <thead class="text-wine-400 border-b border-wine-900">
                                     <tr>
@@ -3765,7 +3796,7 @@ function renderPlayoffsBracketHTML(playoffs, isAdminControl = false) {
     `;
 
     return `
-        <div class="relative overflow-x-auto py-8 bg-[#090507] rounded-2xl border border-wine-900 p-6">
+        <div class="relative overflow-x-auto py-8 bg-[#0c0c0e] rounded-2xl border border-wine-900 p-6">
             ${playoffs.champion ? `
                 <div class="text-center py-6 mb-8 rounded-2xl bg-amber-500/10 border-2 border-amber-500 neon-gold max-w-md mx-auto">
                     <h2 class="text-3xl font-black text-amber-400 tracking-wider">🏆 GANADOR 🏆</h2>
@@ -3895,7 +3926,7 @@ function renderEventHistory() {
             ` : `
                 <div>
                     <h4 class="text-xs font-bold text-wine-300 uppercase mb-2">Tabla de Posiciones Final</h4>
-                    <div class="bg-[#090507] p-3 rounded-xl border border-wine-900">
+                    <div class="bg-[#0c0c0e] p-3 rounded-xl border border-wine-900">
                         <div class="flex flex-wrap gap-4 text-xs">
                             ${(evt.leaderboard || []).map((item, pIdx) => `
                                 <span class="text-slate-300">
@@ -3946,7 +3977,8 @@ async function handleRegister(e) {
                 familia: state.clans[0] || 'Sin Familia / Ninguno',
                 avatar: newUser.avatar || 'https://i.imgur.com/6VBx3io.png',
                 genero: newUser.genero || genero,
-                role: normalizeRole(newUser.role)
+                role: normalizeRole(newUser.role),
+                token: newUser.token
             };
             saveState();
             await fetchUsers();
@@ -3971,52 +4003,61 @@ async function handleLogin(e) {
         return;
     }
 
-    if (nickname.toLowerCase() === 'admin' && password === 'rushero123') {
-        state.currentUser = { id: 0, nickname: 'Admin', nombres: 'Administrador Principal', modo: ['ALL MODES'], familia: 'Audition HQ', avatar: 'https://i.imgur.com/6VBx3io.png', genero: 'Otros', role: 'ADMIN' };
-        saveState();
+    let data = null;
+    let response;
+    try {
+        response = await fetch(`${API_BASE}/users/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nickname, password })
+        });
+        data = await response.json().catch(() => null);
+    } catch (err) {
+        console.error("Error al conectar con la API:", err);
+        alert("No se pudo conectar con el servidor. Intenta nuevamente.");
+        return;
+    }
+
+    if (!response.ok || !data || !data.user || !data.token) {
+        alert((data && data.error) || "Usuario / contraseña incorrecto");
+        return;
+    }
+
+    const foundUser = data.user;
+    const isMainAdmin = normalizeRole(foundUser.role) === 'ADMIN' && Number(foundUser.id) === 0;
+
+    let parseModo = ['NORMAL'];
+    try {
+        if (isMainAdmin) parseModo = ['ALL MODES'];
+        else if (foundUser.modo) {
+            parseModo = foundUser.modo.startsWith('[') ? JSON.parse(foundUser.modo) : [foundUser.modo];
+        }
+    } catch (err) {
+        parseModo = [foundUser.modo || 'NORMAL'];
+    }
+
+    state.currentUser = {
+        id: foundUser.id,
+        nickname: foundUser.nickname || nickname,
+        nombres: foundUser.nombres || foundUser.nickname || nickname,
+        modo: parseModo,
+        familia: isMainAdmin ? 'Audition HQ' : (foundUser.familia || state.clans[0] || 'Sin Familia / Ninguno'),
+        avatar: foundUser.avatar || 'https://i.imgur.com/6VBx3io.png',
+        genero: foundUser.genero || 'Otros',
+        role: normalizeRole(foundUser.role),
+        token: data.token
+    };
+    saveState();
+
+    if (isMainAdmin) {
         alert("Sesión iniciada como Administrador.");
         navigateTo('view-admin');
         return;
     }
 
     await fetchUsers();
-
-    const foundUser = state.users.find(u => 
-        (u.name && u.name.toLowerCase() === nickname.toLowerCase()) || 
-        (u.nickname && u.nickname.toLowerCase() === nickname.toLowerCase())
-    );
-
-    if (foundUser) {
-        if (foundUser.password && foundUser.password !== password) {
-            alert("Usuario / contraseña incorrecto");
-            return;
-        }
-
-        let parseModo = ['NORMAL'];
-        try {
-            if (foundUser.modo) {
-                parseModo = foundUser.modo.startsWith('[') ? JSON.parse(foundUser.modo) : [foundUser.modo];
-            }
-        } catch (err) {
-            parseModo = [foundUser.modo || 'NORMAL'];
-        }
-
-        state.currentUser = {
-            id: foundUser.id,
-            nickname: foundUser.nickname || foundUser.name || nickname,
-            nombres: foundUser.nombres || foundUser.name || nickname,
-            modo: parseModo,
-            familia: foundUser.familia || state.clans[0] || 'Sin Familia / Ninguno',
-            avatar: foundUser.avatar || 'https://i.imgur.com/6VBx3io.png',
-            genero: foundUser.genero || 'Otros',
-            role: normalizeRole(foundUser.role)
-        };
-        saveState();
-        alert(`¡Bienvenido de nuevo, ${state.currentUser.nickname}!${currentRoleKey() === 'MODERATOR' ? ' Sesión de Moderador: tienes acceso a Control de Torneos y Panel Admin.' : ''}`);
-        navigateTo('view-home');
-    } else {
-        alert("Usuario / contraseña incorrecto");
-    }
+    alert(`¡Bienvenido de nuevo, ${state.currentUser.nickname}!${currentRoleKey() === 'MODERATOR' ? ' Sesión de Moderador: tienes acceso a Control de Torneos y Panel Admin.' : ''}`);
+    navigateTo('view-home');
 }
 
 function handleLogout() {
@@ -4461,7 +4502,7 @@ function renderAdminTabsList() {
     }
 
     container.innerHTML = state.tabs.map(tab => `
-        <div class="flex items-center justify-between p-2 rounded-xl bg-[#090507] border border-wine-900 text-xs">
+        <div class="flex items-center justify-between p-2 rounded-xl bg-[#0c0c0e] border border-wine-900 text-xs">
             <span class="font-bold text-slate-200">${escapeHtml(tab.name)}</span>
             <button onclick="deleteTab(${tab.id})" class="text-slate-500 hover:text-red-400 transition-colors">
                 <i class="ph-bold ph-trash"></i>
@@ -4574,7 +4615,7 @@ function renderAdminTiersList() {
         const canDown = pos < sameTab.length - 1;
 
         return `
-            <div class="flex items-center justify-between p-2 rounded-xl bg-[#090507] border border-wine-900 text-xs">
+            <div class="flex items-center justify-between p-2 rounded-xl bg-[#0c0c0e] border border-wine-900 text-xs">
                 <div class="flex items-center space-x-2">
                     <span class="w-3 h-3 rounded-full" style="background-color: ${tier.color}"></span>
                     <div>
@@ -4683,7 +4724,7 @@ function renderAdminClansList() {
     }
 
     container.innerHTML = state.clans.map(clan => `
-        <div class="flex items-center justify-between p-2 rounded-xl bg-[#090507] border border-wine-900 text-xs">
+        <div class="flex items-center justify-between p-2 rounded-xl bg-[#0c0c0e] border border-wine-900 text-xs">
             <span class="font-bold text-slate-200">${escapeHtml(clan)}</span>
             <button onclick="deleteClan('${escapeHtml(clan)}')" class="text-slate-500 hover:text-red-400 transition-colors">
                 <i class="ph-bold ph-trash"></i>
@@ -4782,7 +4823,7 @@ function renderAdminUserTable() {
                 <td class="py-3 px-4 space-y-2 align-top">
                     <div class="space-y-1.5">
                         ${userRanks.length > 0 ? userRanks.map(tr => `
-                            <div class="flex items-center space-x-2 bg-[#090507] border border-wine-900 p-1.5 rounded-lg">
+                            <div class="flex items-center space-x-2 bg-[#0c0c0e] border border-wine-900 p-1.5 rounded-lg">
                                 <span class="px-2 py-0.5 rounded text-[10px] font-bold text-white" style="background-color: ${tr.tier.color}">
                                     ${escapeHtml(tr.tier.name)}
                                 </span>
@@ -4815,7 +4856,7 @@ function renderAdminUserTable() {
                             const isChecked = userAssign.tagIds.includes(tag.id);
                             return `
                                 <button onclick="toggleUserTag('${username}', '${tag.id}')" title="${tag.id === 'tag-mod' ? 'Da o quita el rol REAL de Moderador' : 'Etiqueta visual'}" 
-                                    class="px-2 py-0.5 rounded text-[11px] font-semibold border transition-all ${isChecked ? 'text-white border-transparent' : 'text-slate-500 border-wine-900 bg-[#090507]'}"
+                                    class="px-2 py-0.5 rounded text-[11px] font-semibold border transition-all ${isChecked ? 'text-white border-transparent' : 'text-slate-500 border-wine-900 bg-[#0c0c0e]'}"
                                     style="${isChecked ? `background-color: ${tag.color}` : ''}">
                                     ${escapeHtml(tag.name)}
                                 </button>

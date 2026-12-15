@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#1c0a11">
+    <meta name="theme-color" content="#09090b">
     <meta name="description" content="Ranking oficial, tablas de Tiers y torneos en vivo de Audition World Class LATAM.">
 
     <!-- PWA: instalable como app en el móvil -->
@@ -15,10 +15,10 @@
     <meta name="apple-mobile-web-app-title" content="AWC LATAM">
     <title>AUDITION WORLD CLASS LATAM - Ranking & Torneos</title>
 
-    <!-- Fuentes: Inter (texto) + Rajdhani (títulos estilo esports) -->
+    <!-- Fuente: Inter (una sola familia para todo el sitio) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -29,27 +29,40 @@
     <!-- Exportar la carta de perfil como imagen -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
     <script>
+        // Paleta "minimal oscuro": la escala "wine" ahora va de grises neutros (800-950 y 50-300)
+        // a un único color de acento (400-700). Así todo el JS existente usa el nuevo diseño.
         tailwind.config = {
             theme: {
                 extend: {
                     fontFamily: {
                         sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
-                        display: ['Rajdhani', 'Inter', 'sans-serif']
+                        display: ['Inter', 'system-ui', 'sans-serif']
                     },
                     colors: {
                         wine: {
-                            50: '#fdf2f4',
-                            100: '#fbe5e9',
-                            200: '#f7ced6',
-                            300: '#f1a7b6',
-                            400: '#e6738c',
-                            500: '#c92a52',
-                            600: '#a31d3f',
-                            700: '#800020',
-                            800: '#5c081d',
-                            900: '#3b1120',
-                            950: '#1c0a11'
+                            50: '#fafafa',
+                            100: '#f4f4f5',
+                            200: '#e4e4e7',
+                            300: '#c4c4cc',
+                            400: '#f07a93',
+                            500: '#e2466a',
+                            600: '#d63a5e',
+                            700: '#c02e50',
+                            800: '#2a2a2f',
+                            900: '#1f1f23',
+                            950: '#131316'
                         }
+                    },
+                    borderRadius: {
+                        lg: '0.5rem',
+                        xl: '0.625rem',
+                        '2xl': '0.875rem'
+                    },
+                    boxShadow: {
+                        md: '0 1px 2px rgb(0 0 0 / 0.4)',
+                        lg: '0 2px 8px rgb(0 0 0 / 0.35)',
+                        xl: '0 4px 16px rgb(0 0 0 / 0.35)',
+                        '2xl': '0 8px 24px rgb(0 0 0 / 0.35)'
                     }
                 }
             }
@@ -62,33 +75,22 @@
     <!-- ARCHIVO DE ESTILOS EXTERNO -->
     <link rel="stylesheet" href="style.css">
 </head>
-<body class="bg-[#090507] text-slate-100 min-h-screen flex flex-col font-sans selection:bg-wine-600 selection:text-white">
+<body class="bg-[#09090b] text-zinc-100 min-h-screen flex flex-col font-sans selection:bg-wine-600 selection:text-white">
 
-    <!-- LUCES AMBIENTALES + TEXTURA -->
-    <div class="ambient" aria-hidden="true">
-        <span class="orb orb-1"></span>
-        <span class="orb orb-2"></span>
-        <span class="orb orb-3"></span>
-    </div>
+    <!-- BARRA SUPERIOR -->
+    <header class="site-header">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-4">
+            <button type="button" class="brand" onclick="navigateTo('view-home')" aria-label="Ir al inicio">
+                <img src="logo.jpg" alt="" class="brand-logo">
+                <span class="brand-text">
+                    <span class="brand-name">AWC LATAM</span>
+                    <span class="brand-sub">Audition World Class</span>
+                </span>
+            </button>
 
-    <!-- TOP NAVIGATION BAR -->
-    <header class="bg-wine-950/80 backdrop-blur-md border-b border-wine-900 sticky top-0 z-40">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between">
-            <div class="flex items-center space-x-2 sm:space-x-3 cursor-pointer min-w-0" onclick="navigateTo('view-home')">
-                <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl overflow-hidden shadow-lg shadow-wine-900/50 border border-wine-700/50 flex-shrink-0">
-                    <img src="logo.jpg" alt="Audition World Class LATAM Logo" class="w-full h-full object-cover">
-                </div>
-                <div class="truncate">
-                    <span class="font-display text-lg sm:text-lg md:text-xl font-bold tracking-wide bg-gradient-to-r from-white via-wine-100 to-wine-400 bg-clip-text text-transparent uppercase whitespace-nowrap block">
-                        <span class="sm:hidden">AWC LATAM</span>
-                        <span class="hidden sm:inline">AUDITION WORLD CLASS LATAM</span>
-                    </span>
-                </div>
-            </div>
-
-            <div class="flex items-center space-x-2 sm:space-x-3 flex-shrink-0" id="nav-actions">
-                <!-- Botones inyectados dinámicamente -->
-            </div>
+            <nav class="nav-actions" id="nav-actions" aria-label="Navegación principal">
+                <!-- Enlaces inyectados dinámicamente -->
+            </nav>
         </div>
     </header>
 
@@ -97,38 +99,35 @@
 
         <!-- VIEW 1: HOME / LANDING -->
         <section id="view-home" class="view-section transition-opacity duration-300">
-            <div class="text-center max-w-4xl mx-auto py-8 sm:py-12 space-y-8">
-                <div class="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-wine-900/50 border border-wine-700/50 text-wine-300 text-xs font-semibold">
-                    <i class="ph-bold ph-trophy text-wine-400"></i>
-                    <span>Comunidad Competitiva LATAM</span>
-                </div>
-                <h1 class="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight bg-gradient-to-r from-white via-wine-100 to-wine-300 bg-clip-text text-transparent uppercase">
-                    Audition World Class Ranking
-                </h1>
-                <p class="text-slate-400 text-base sm:text-lg leading-relaxed max-w-2xl mx-auto">
-                    Compite en tus modos preferidos, participa en eventos con formato suizo y demuestra tu nivel en la región.
-                </p>
-                <div id="home-cta-buttons" class="flex flex-wrap items-center justify-center gap-4">
-                    <!-- Botones dinámicos -->
-                </div>
+            <div class="max-w-5xl mx-auto py-6 sm:py-12 space-y-14">
+                <div class="hero">
+                    <span class="eyebrow"><span class="eyebrow-dot"></span>Comunidad competitiva LATAM</span>
+                    <h1 class="hero-title">Audition World Class Ranking</h1>
+                    <p class="hero-sub">
+                        Compite en tus modos preferidos, participa en eventos con formato suizo y demuestra tu nivel en la región.
+                    </p>
+                    <div id="home-cta-buttons" class="hero-actions">
+                        <!-- Botones dinámicos -->
+                    </div>
 
-                <!-- FRANJA EN VIVO (aparece solo cuando hay torneo activo) -->
-                <div id="live-banner" class="hidden">
-                    <button onclick="navigateTo('view-events')" class="live-banner">
-                        <span class="live-dot"></span>
-                        <span class="live-tag">EN VIVO</span>
-                        <b id="live-banner-title"></b>
-                        <i class="ph-bold ph-arrow-right"></i>
-                    </button>
-                </div>
+                    <!-- FRANJA EN VIVO (aparece solo cuando hay torneo activo) -->
+                    <div id="live-banner" class="hidden">
+                        <button onclick="navigateTo('view-events')" class="live-banner">
+                            <span class="live-dot"></span>
+                            <span class="live-tag">En vivo</span>
+                            <b id="live-banner-title"></b>
+                            <i class="ph-bold ph-arrow-right"></i>
+                        </button>
+                    </div>
 
-                <!-- FRANJA DE TRANSMISIÓN EN VIVO (aparece cuando hay un streamer en directo) -->
-                <div id="stream-banner" class="hidden">
-                    <button onclick="navigateTo('view-live')" class="stream-banner">
-                        <i class="ph-bold ph-broadcast"></i>
-                        <span id="stream-banner-text"></span>
-                        <i class="ph-bold ph-arrow-right"></i>
-                    </button>
+                    <!-- FRANJA DE TRANSMISIÓN EN VIVO (aparece cuando hay un streamer en directo) -->
+                    <div id="stream-banner" class="hidden">
+                        <button onclick="navigateTo('view-live')" class="stream-banner">
+                            <span class="live-dot"></span>
+                            <span id="stream-banner-text"></span>
+                            <i class="ph-bold ph-arrow-right"></i>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- CONTADORES -->
@@ -148,13 +147,13 @@
                 </div>
 
                 <!-- CARRUSEL DE ANUNCIOS FORMATO A4 -->
-                <div class="pt-6">
-                    <div class="relative w-full max-w-md sm:max-w-lg mx-auto rounded-2xl overflow-hidden border border-wine-900 shadow-2xl bg-wine-950/90 group">
+                <div>
+                    <div class="carousel relative w-full max-w-sm sm:max-w-md mx-auto rounded-2xl overflow-hidden border border-wine-900 bg-wine-950 group">
                         <div id="carousel-slides" class="flex transition-transform duration-700 ease-in-out w-full aspect-[210/297] max-h-[75vh]">
-                            <div class="w-full h-full flex-shrink-0 flex items-center justify-center bg-[#090507]">
+                            <div class="w-full h-full flex-shrink-0 flex items-center justify-center bg-[#0c0c0e]">
                                 <img src="anuncio1.png" alt="Anuncio 1" class="h-full w-auto object-contain rounded-xl p-2" onerror="this.src='https://placehold.co/600x850/1c0a11/e6738c?text=Anuncio+1+A4'">
                             </div>
-                            <div class="w-full h-full flex-shrink-0 flex items-center justify-center bg-[#090507]">
+                            <div class="w-full h-full flex-shrink-0 flex items-center justify-center bg-[#0c0c0e]">
                                 <img src="anuncio2.png" alt="Anuncio 2" class="h-full w-auto object-contain rounded-xl p-2" onerror="this.src='https://placehold.co/600x850/1c0a11/e6738c?text=Anuncio+2+A4'">
                             </div>
                         </div>
@@ -166,7 +165,7 @@
                             <i class="ph-bold ph-caret-right text-lg"></i>
                         </button>
 
-                        <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex space-x-2 bg-wine-950/90 px-3 py-1.5 rounded-full border border-wine-800/80 z-10">
+                        <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex space-x-2 bg-black/60 px-3 py-1.5 rounded-full z-10">
                             <button onclick="goToSlide(0)" aria-label="Ir al anuncio 1" class="carousel-dot w-2.5 h-2.5 rounded-full bg-wine-500 transition-all"></button>
                             <button onclick="goToSlide(1)" aria-label="Ir al anuncio 2" class="carousel-dot w-2.5 h-2.5 rounded-full bg-wine-900 transition-all"></button>
                         </div>
@@ -175,10 +174,10 @@
 
 
                 <!-- CÓMO FUNCIONA -->
-                <div class="pt-10 space-y-6 text-left">
-                    <div class="text-center">
-                        <h2 class="section-title"><i class="ph-bold ph-path text-wine-400"></i> <span>¿Cómo funciona?</span></h2>
-                        <p class="text-slate-400 text-sm mt-1">Tres pasos para empezar a competir.</p>
+                <div class="space-y-6 text-left">
+                    <div class="section-head">
+                        <h2 class="section-title"><span>¿Cómo funciona?</span></h2>
+                        <p>Tres pasos para empezar a competir.</p>
                     </div>
                     <div class="how-grid">
                         <div class="how-card">
@@ -189,7 +188,7 @@
                         </div>
                         <div class="how-card">
                             <div class="how-num">2</div>
-                            <i class="ph-bold ph-swords how-icon"></i>
+                            <i class="ph-bold ph-sword how-icon"></i>
                             <h3>Compite en torneos</h3>
                             <p>Formato suizo: juegas varias rondas contra rivales de tu nivel y los mejores pasan a PlayOffs.</p>
                         </div>
@@ -203,10 +202,10 @@
                 </div>
 
                 <!-- SALÓN DE LA FAMA -->
-                <div class="pt-10 space-y-6">
-                    <div class="text-center">
-                        <h2 class="section-title"><i class="ph-bold ph-crown text-amber-400"></i> <span>Salón de la Fama</span></h2>
-                        <p class="text-slate-400 text-sm mt-1">Los campeones de nuestros torneos.</p>
+                <div class="space-y-6">
+                    <div class="section-head">
+                        <h2 class="section-title"><span>Salón de la Fama</span></h2>
+                        <p>Los campeones de nuestros torneos.</p>
                     </div>
                     <div id="hof-container"></div>
                 </div>
@@ -216,9 +215,9 @@
 
         <!-- VIEW 2: TABLA DE TIERS -->
         <section id="view-tiers" class="view-section hidden transition-opacity duration-300 space-y-6">
-            <div class="flex items-center justify-between border-b border-wine-900/80 pb-4">
+            <div class="page-head">
                 <div>
-                    <h2 class="text-2xl font-bold text-slate-100 uppercase tracking-wide flex items-center gap-2">
+                    <h2 class="page-title">
                         <i class="ph-bold ph-ranking text-wine-400"></i>
                         <span>Tablas de Clasificación TIER</span>
                     </h2>
@@ -233,10 +232,10 @@
                 <div class="relative flex-1 min-w-[180px]">
                     <i class="ph-bold ph-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-wine-500"></i>
                     <input type="search" id="tiers-search" oninput="renderPublicTiers()" placeholder="Buscar jugador..."
-                           class="w-full bg-[#090507] border border-wine-900 rounded-xl py-2.5 pl-10 pr-4 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-wine-500 transition-all text-sm">
+                           class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl py-2.5 pl-10 pr-4 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-wine-500 transition-all text-sm">
                 </div>
                 <select id="tiers-family-filter" onchange="renderPublicTiers()"
-                        class="bg-[#090507] border border-wine-900 rounded-xl py-2.5 px-3 text-slate-100 focus:outline-none focus:border-wine-500 transition-all text-sm">
+                        class="bg-[#0c0c0e] border border-wine-900 rounded-xl py-2.5 px-3 text-slate-100 focus:outline-none focus:border-wine-500 transition-all text-sm">
                     <option value="all">Todas las familias</option>
                 </select>
                 <div class="view-toggle" role="group" aria-label="Tipo de vista">
@@ -253,9 +252,9 @@
 
         <!-- VIEW 3: EVENTOS EN VIVO PARA JUGADORES/VISITANTES -->
         <section id="view-events" class="view-section hidden transition-opacity duration-300 space-y-6">
-            <div class="flex items-center justify-between border-b border-wine-900/80 pb-4">
+            <div class="page-head">
                 <div>
-                    <h2 class="text-2xl font-bold text-slate-100 uppercase tracking-wide flex items-center gap-2">
+                    <h2 class="page-title">
                         <i class="ph-bold ph-calendar-star text-wine-400"></i>
                         <span>Eventos & Torneos Oficiales</span>
                     </h2>
@@ -271,9 +270,9 @@
 
         <!-- VIEW 4: HISTORIAL DE EVENTOS (ADMIN/MOD) -->
         <section id="view-event-history" class="view-section hidden transition-opacity duration-300 space-y-6">
-            <div class="flex items-center justify-between border-b border-wine-900/80 pb-4">
+            <div class="page-head">
                 <div>
-                    <h2 class="text-2xl font-bold text-slate-100 uppercase tracking-wide flex items-center gap-2">
+                    <h2 class="page-title">
                         <i class="ph-bold ph-clock-counter-clockwise text-wine-400"></i>
                         <span>Historial de Eventos Finalizados</span>
                     </h2>
@@ -300,7 +299,7 @@
                         <label class="block text-xs font-semibold text-wine-300 uppercase tracking-wider mb-2">Nickname</label>
                         <div class="relative">
                             <i class="ph-bold ph-user absolute left-3.5 top-3.5 text-wine-500"></i>
-                            <input type="text" id="login-nickname" required placeholder="Tu nickname registrado" class="w-full bg-[#090507] border border-wine-900 rounded-xl py-2.5 pl-10 pr-4 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500 transition-all text-sm">
+                            <input type="text" id="login-nickname" required placeholder="Tu nickname registrado" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl py-2.5 pl-10 pr-4 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500 transition-all text-sm">
                         </div>
                     </div>
 
@@ -308,7 +307,7 @@
                         <label class="block text-xs font-semibold text-wine-300 uppercase tracking-wider mb-2">Contraseña</label>
                         <div class="relative">
                             <i class="ph-bold ph-lock-key absolute left-3.5 top-3.5 text-wine-500"></i>
-                            <input type="password" id="login-password" required placeholder="••••••••" class="w-full bg-[#090507] border border-wine-900 rounded-xl py-2.5 pl-10 pr-11 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500 transition-all text-sm"><button type="button" onclick="togglePassword(this)" class="pw-toggle" aria-label="Mostrar contraseña" title="Mostrar / ocultar contraseña"><i class="ph-bold ph-eye"></i></button>
+                            <input type="password" id="login-password" required placeholder="••••••••" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl py-2.5 pl-10 pr-11 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500 transition-all text-sm"><button type="button" onclick="togglePassword(this)" class="pw-toggle" aria-label="Mostrar contraseña" title="Mostrar / ocultar contraseña"><i class="ph-bold ph-eye"></i></button>
                         </div>
                     </div>
 
@@ -340,7 +339,7 @@
                         <label class="block text-xs font-semibold text-wine-300 uppercase tracking-wider mb-2">Nickname</label>
                         <div class="relative">
                             <i class="ph-bold ph-at absolute left-3.5 top-3.5 text-wine-500"></i>
-                            <input type="text" id="reg-nickname" required placeholder="Tu nickname de Audition" class="w-full bg-[#090507] border border-wine-900 rounded-xl py-2.5 pl-10 pr-4 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500 transition-all text-sm">
+                            <input type="text" id="reg-nickname" required placeholder="Tu nickname de Audition" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl py-2.5 pl-10 pr-4 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500 transition-all text-sm">
                         </div>
                     </div>
 
@@ -348,7 +347,7 @@
                         <label class="block text-xs font-semibold text-wine-300 uppercase tracking-wider mb-2">Contraseña</label>
                         <div class="relative">
                             <i class="ph-bold ph-lock-key absolute left-3.5 top-3.5 text-wine-500"></i>
-                            <input type="password" id="reg-password" required placeholder="Mínimo 4 caracteres" class="w-full bg-[#090507] border border-wine-900 rounded-xl py-2.5 pl-10 pr-11 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500 transition-all text-sm"><button type="button" onclick="togglePassword(this)" class="pw-toggle" aria-label="Mostrar contraseña" title="Mostrar / ocultar contraseña"><i class="ph-bold ph-eye"></i></button>
+                            <input type="password" id="reg-password" required placeholder="Mínimo 4 caracteres" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl py-2.5 pl-10 pr-11 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500 transition-all text-sm"><button type="button" onclick="togglePassword(this)" class="pw-toggle" aria-label="Mostrar contraseña" title="Mostrar / ocultar contraseña"><i class="ph-bold ph-eye"></i></button>
                         </div>
                     </div>
 
@@ -356,7 +355,7 @@
                         <label class="block text-xs font-semibold text-wine-300 uppercase tracking-wider mb-2">Género</label>
                         <div class="relative">
                             <i class="ph-bold ph-gender-intersex absolute left-3.5 top-3.5 text-wine-500"></i>
-                            <select id="reg-genero" required class="w-full bg-[#090507] border border-wine-900 rounded-xl py-2.5 pl-10 pr-4 text-slate-100 focus:outline-none focus:border-wine-500 transition-all text-sm">
+                            <select id="reg-genero" required class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl py-2.5 pl-10 pr-4 text-slate-100 focus:outline-none focus:border-wine-500 transition-all text-sm">
                                 <option value="Hombre">Hombre</option>
                                 <option value="Mujer">Mujer</option>
                                 <option value="Otros" selected>Otros</option>
@@ -381,7 +380,7 @@
             <div class="bg-wine-950/60 border border-wine-900 rounded-2xl p-5 sm:p-8 shadow-2xl backdrop-blur-sm">
                 <div class="flex items-center justify-between border-b border-wine-900 pb-6 mb-6">
                     <div>
-                        <h2 class="text-2xl font-bold text-white flex items-center gap-2">
+                        <h2 class="page-title">
                             <i class="ph-bold ph-user-gear text-wine-400"></i>
                             <span>Personalizar Datos de Perfil</span>
                         </h2>
@@ -392,29 +391,29 @@
                 <form id="form-profile-edit" onsubmit="handleSaveProfile(event)" class="space-y-6">
                     <div>
                         <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Nickname (Identificador)</label>
-                        <input type="text" id="prof-nickname" disabled class="w-full bg-[#090507]/60 border border-wine-900/80 rounded-xl py-2.5 px-4 text-slate-400 text-sm font-mono cursor-not-allowed">
+                        <input type="text" id="prof-nickname" disabled class="w-full bg-[#0c0c0e]/60 border border-wine-900/80 rounded-xl py-2.5 px-4 text-slate-400 text-sm font-mono cursor-not-allowed">
                     </div>
 
                     <div>
                         <label class="block text-xs font-semibold text-wine-300 uppercase tracking-wider mb-2">Nombres Completo</label>
-                        <input type="text" id="prof-nombres" required placeholder="Ej: Carlos Eduardo" class="w-full bg-[#090507] border border-wine-900 rounded-xl py-2.5 px-4 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500 transition-all text-sm">
+                        <input type="text" id="prof-nombres" required placeholder="Ej: Carlos Eduardo" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl py-2.5 px-4 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500 transition-all text-sm">
                     </div>
 
                     <div>
                         <label class="block text-xs font-semibold text-wine-300 uppercase tracking-wider mb-2">URL de Foto de Perfil / Avatar</label>
                         <div class="flex items-center space-x-3">
-                            <div class="w-12 h-12 rounded-xl overflow-hidden bg-[#090507] border border-wine-800 flex-shrink-0">
+                            <div class="w-12 h-12 rounded-xl overflow-hidden bg-[#0c0c0e] border border-wine-800 flex-shrink-0">
                                 <img id="avatar-preview" src="https://i.imgur.com/6VBx3io.png" alt="Preview" class="w-full h-full object-cover">
                             </div>
                             <input type="url" id="prof-avatar" placeholder="https://i.imgur.com/tu-foto.jpg" 
                                    oninput="document.getElementById('avatar-preview').src = this.value || 'https://i.imgur.com/6VBx3io.png'"
-                                   class="w-full bg-[#090507] border border-wine-900 rounded-xl py-2.5 px-4 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500 transition-all text-sm">
+                                   class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl py-2.5 px-4 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500 transition-all text-sm">
                         </div>
                     </div>
 
                     <div>
                         <label class="block text-xs font-semibold text-wine-300 uppercase tracking-wider mb-2">Género</label>
-                        <select id="prof-genero" class="w-full bg-[#090507] border border-wine-900 rounded-xl py-2.5 px-4 text-slate-100 focus:outline-none focus:border-wine-500 transition-all text-sm">
+                        <select id="prof-genero" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl py-2.5 px-4 text-slate-100 focus:outline-none focus:border-wine-500 transition-all text-sm">
                             <option value="Hombre">Hombre</option>
                             <option value="Mujer">Mujer</option>
                             <option value="Otros">Otros</option>
@@ -424,43 +423,43 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div class="relative">
                             <label class="block text-xs font-semibold text-wine-300 uppercase tracking-wider mb-2">MODO PREFERIDO</label>
-                            <button type="button" onclick="toggleModeDropdown()" id="mode-dropdown-btn" class="w-full bg-[#090507] border border-wine-900 rounded-xl py-2.5 px-4 text-slate-100 text-sm text-left flex justify-between items-center focus:outline-none focus:border-wine-500">
+                            <button type="button" onclick="toggleModeDropdown()" id="mode-dropdown-btn" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl py-2.5 px-4 text-slate-100 text-sm text-left flex justify-between items-center focus:outline-none focus:border-wine-500">
                                 <span id="mode-btn-text" class="truncate">Seleccionar modos...</span>
                                 <i class="ph-bold ph-caret-down text-wine-400"></i>
                             </button>
 
                             <div id="mode-dropdown-menu" class="hidden absolute left-0 right-0 top-full mt-2 bg-wine-950 border border-wine-800 rounded-xl shadow-2xl p-2 z-50 max-h-56 overflow-y-auto space-y-1">
                                 <label class="flex items-center space-x-2 px-3 py-1.5 rounded-lg hover:bg-wine-900/60 cursor-pointer text-xs">
-                                    <input type="checkbox" value="NORMAL" onchange="handleModeCheckboxChange(this)" class="mode-cb rounded border-wine-800 bg-[#090507] text-wine-600 focus:ring-0">
+                                    <input type="checkbox" value="NORMAL" onchange="handleModeCheckboxChange(this)" class="mode-cb rounded border-wine-800 bg-[#0c0c0e] text-wine-600 focus:ring-0">
                                     <span>NORMAL</span>
                                 </label>
                                 <label class="flex items-center space-x-2 px-3 py-1.5 rounded-lg hover:bg-wine-900/60 cursor-pointer text-xs">
-                                    <input type="checkbox" value="BEAT UP" onchange="handleModeCheckboxChange(this)" class="mode-cb rounded border-wine-800 bg-[#090507] text-wine-600 focus:ring-0">
+                                    <input type="checkbox" value="BEAT UP" onchange="handleModeCheckboxChange(this)" class="mode-cb rounded border-wine-800 bg-[#0c0c0e] text-wine-600 focus:ring-0">
                                     <span>BEAT UP</span>
                                 </label>
                                 <label class="flex items-center space-x-2 px-3 py-1.5 rounded-lg hover:bg-wine-900/60 cursor-pointer text-xs">
-                                    <input type="checkbox" value="BEAT RUSH" onchange="handleModeCheckboxChange(this)" class="mode-cb rounded border-wine-800 bg-[#090507] text-wine-600 focus:ring-0">
+                                    <input type="checkbox" value="BEAT RUSH" onchange="handleModeCheckboxChange(this)" class="mode-cb rounded border-wine-800 bg-[#0c0c0e] text-wine-600 focus:ring-0">
                                     <span>BEAT RUSH</span>
                                 </label>
                                 <label class="flex items-center space-x-2 px-3 py-1.5 rounded-lg hover:bg-wine-900/60 cursor-pointer text-xs">
-                                    <input type="checkbox" value="SHOOTING STAR" onchange="handleModeCheckboxChange(this)" class="mode-cb rounded border-wine-800 bg-[#090507] text-wine-600 focus:ring-0">
+                                    <input type="checkbox" value="SHOOTING STAR" onchange="handleModeCheckboxChange(this)" class="mode-cb rounded border-wine-800 bg-[#0c0c0e] text-wine-600 focus:ring-0">
                                     <span>SHOOTING STAR</span>
                                 </label>
                                 <label class="flex items-center space-x-2 px-3 py-1.5 rounded-lg hover:bg-wine-900/60 cursor-pointer text-xs">
-                                    <input type="checkbox" value="ONE TWO PARTY" onchange="handleModeCheckboxChange(this)" class="mode-cb rounded border-wine-800 bg-[#090507] text-wine-600 focus:ring-0">
+                                    <input type="checkbox" value="ONE TWO PARTY" onchange="handleModeCheckboxChange(this)" class="mode-cb rounded border-wine-800 bg-[#0c0c0e] text-wine-600 focus:ring-0">
                                     <span>ONE TWO PARTY</span>
                                 </label>
                                 <label class="flex items-center space-x-2 px-3 py-1.5 rounded-lg hover:bg-wine-900/60 cursor-pointer text-xs">
-                                    <input type="checkbox" value="BLOCK BEAT" onchange="handleModeCheckboxChange(this)" class="mode-cb rounded border-wine-800 bg-[#090507] text-wine-600 focus:ring-0">
+                                    <input type="checkbox" value="BLOCK BEAT" onchange="handleModeCheckboxChange(this)" class="mode-cb rounded border-wine-800 bg-[#0c0c0e] text-wine-600 focus:ring-0">
                                     <span>BLOCK BEAT</span>
                                 </label>
                                 <label class="flex items-center space-x-2 px-3 py-1.5 rounded-lg hover:bg-wine-900/60 cursor-pointer text-xs">
-                                    <input type="checkbox" value="GUITAR MODE" onchange="handleModeCheckboxChange(this)" class="mode-cb rounded border-wine-800 bg-[#090507] text-wine-600 focus:ring-0">
+                                    <input type="checkbox" value="GUITAR MODE" onchange="handleModeCheckboxChange(this)" class="mode-cb rounded border-wine-800 bg-[#0c0c0e] text-wine-600 focus:ring-0">
                                     <span>GUITAR MODE</span>
                                 </label>
                                 <hr class="border-wine-900 my-1">
                                 <label class="flex items-center space-x-2 px-3 py-1.5 rounded-lg hover:bg-wine-900/60 cursor-pointer text-xs font-bold text-wine-400">
-                                    <input type="checkbox" value="ALL MODES" id="cb-all-modes" onchange="handleAllModesToggle(this)" class="rounded border-wine-800 bg-[#090507] text-wine-600 focus:ring-0">
+                                    <input type="checkbox" value="ALL MODES" id="cb-all-modes" onchange="handleAllModesToggle(this)" class="rounded border-wine-800 bg-[#0c0c0e] text-wine-600 focus:ring-0">
                                     <span>ALL MODES</span>
                                 </label>
                             </div>
@@ -468,7 +467,7 @@
 
                         <div>
                             <label class="block text-xs font-semibold text-wine-300 uppercase tracking-wider mb-2">FAMILIA / CLAN</label>
-                            <select id="prof-familia" class="w-full bg-[#090507] border border-wine-900 rounded-xl py-2.5 px-4 text-slate-100 focus:outline-none focus:border-wine-500 transition-all text-sm">
+                            <select id="prof-familia" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl py-2.5 px-4 text-slate-100 focus:outline-none focus:border-wine-500 transition-all text-sm">
                             </select>
                         </div>
                     </div>
@@ -481,11 +480,11 @@
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Nueva Contraseña</label>
-                                <div class="relative"><input type="password" id="prof-new-password" placeholder="Mínimo 4 caracteres" class="w-full bg-[#090507] border border-wine-900 rounded-xl py-2.5 pl-4 pr-11 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500 transition-all text-sm"><button type="button" onclick="togglePassword(this)" class="pw-toggle" aria-label="Mostrar contraseña" title="Mostrar / ocultar contraseña"><i class="ph-bold ph-eye"></i></button></div>
+                                <div class="relative"><input type="password" id="prof-new-password" placeholder="Mínimo 4 caracteres" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl py-2.5 pl-4 pr-11 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500 transition-all text-sm"><button type="button" onclick="togglePassword(this)" class="pw-toggle" aria-label="Mostrar contraseña" title="Mostrar / ocultar contraseña"><i class="ph-bold ph-eye"></i></button></div>
                             </div>
                             <div>
                                 <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Confirmar Nueva Contraseña</label>
-                                <div class="relative"><input type="password" id="prof-confirm-password" placeholder="Repite la contraseña" class="w-full bg-[#090507] border border-wine-900 rounded-xl py-2.5 pl-4 pr-11 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500 transition-all text-sm"><button type="button" onclick="togglePassword(this)" class="pw-toggle" aria-label="Mostrar contraseña" title="Mostrar / ocultar contraseña"><i class="ph-bold ph-eye"></i></button></div>
+                                <div class="relative"><input type="password" id="prof-confirm-password" placeholder="Repite la contraseña" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl py-2.5 pl-4 pr-11 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500 transition-all text-sm"><button type="button" onclick="togglePassword(this)" class="pw-toggle" aria-label="Mostrar contraseña" title="Mostrar / ocultar contraseña"><i class="ph-bold ph-eye"></i></button></div>
                             </div>
                         </div>
                     </div>
@@ -512,9 +511,9 @@
 
         <!-- VIEW 9: ADMIN PANEL & TORNEO SUIZO / PLAYOFFS -->
         <section id="view-admin" class="view-section hidden max-w-6xl mx-auto py-6 sm:py-8 space-y-8">
-            <div class="bg-wine-950/80 border border-wine-900 rounded-2xl p-5 sm:p-6 shadow-2xl flex flex-wrap items-center justify-between gap-4">
+            <div class="page-head">
                 <div>
-                    <h2 class="text-2xl font-bold text-white flex items-center gap-2">
+                    <h2 class="page-title">
                         <i class="ph-bold ph-shield-check text-wine-400"></i>
                         <span>Panel de Control - Administrador / Moderador</span>
                     </h2>
@@ -535,20 +534,20 @@
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                         <label class="block text-xs font-semibold text-wine-300 uppercase mb-2">Nombre del streamer *</label>
-                        <input type="text" id="live-name-input" maxlength="60" placeholder="Ej: ShounenTV" class="w-full bg-[#090507] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-wine-500">
+                        <input type="text" id="live-name-input" maxlength="60" placeholder="Ej: ShounenTV" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-wine-500">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-wine-300 uppercase mb-2">Título del en vivo (opcional)</label>
-                        <input type="text" id="live-title-input" maxlength="120" placeholder="Ej: Final del Torneo AWC en directo" class="w-full bg-[#090507] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-wine-500">
+                        <input type="text" id="live-title-input" maxlength="120" placeholder="Ej: Final del Torneo AWC en directo" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-wine-500">
                     </div>
                     <div class="md:col-span-2">
                         <label class="block text-xs font-semibold text-wine-300 uppercase mb-2">Enlace del en vivo *</label>
-                        <input type="url" id="live-url-input" oninput="onLiveUrlInput()" placeholder="https://www.youtube.com/watch?v=... · https://www.twitch.tv/... · https://www.facebook.com/.../videos/... · https://www.tiktok.com/@usuario/live" class="w-full bg-[#090507] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-wine-500">
+                        <input type="url" id="live-url-input" oninput="onLiveUrlInput()" placeholder="https://www.youtube.com/watch?v=... · https://www.twitch.tv/... · https://www.facebook.com/.../videos/... · https://www.tiktok.com/@usuario/live" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-wine-500">
                         <p id="live-url-hint" class="text-[11px] text-slate-500 mt-1.5">Pega el enlace del en vivo (YouTube, Twitch, Facebook, TikTok, Kick u otra página).</p>
                     </div>
                     <div class="md:col-span-2">
                         <label class="block text-xs font-semibold text-wine-300 uppercase mb-2">Foto del streamer (opcional, enlace a una imagen)</label>
-                        <input type="url" id="live-avatar-input" placeholder="https://i.imgur.com/tu-foto.jpg" class="w-full bg-[#090507] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-wine-500">
+                        <input type="url" id="live-avatar-input" placeholder="https://i.imgur.com/tu-foto.jpg" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-wine-500">
                     </div>
                 </div>
 
@@ -578,7 +577,7 @@
                     </h3>
 
                     <form id="form-create-tab" onsubmit="handleCreateTab(event)" class="space-y-3">
-                        <input type="text" id="tab-name" placeholder="Nombre (Ej: NORMAL)" required class="w-full bg-[#090507] border border-wine-900 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500">
+                        <input type="text" id="tab-name" placeholder="Nombre (Ej: NORMAL)" required class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500">
                         <button type="submit" class="w-full py-2 bg-wine-700 hover:bg-wine-600 text-white text-xs font-semibold rounded-xl transition-all flex items-center justify-center space-x-1">
                             <i class="ph-bold ph-plus"></i>
                             <span>Crear Pestaña</span>
@@ -596,11 +595,11 @@
                     </h3>
 
                     <form id="form-create-tier" onsubmit="handleCreateTier(event)" class="space-y-3">
-                        <input type="text" id="tier-name" placeholder="Ej: Tier S" required class="w-full bg-[#090507] border border-wine-900 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500">
+                        <input type="text" id="tier-name" placeholder="Ej: Tier S" required class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500">
                         
                         <div class="grid grid-cols-2 gap-2">
-                            <input type="color" id="tier-color" value="#800020" title="Color" class="w-full h-9 bg-[#090507] border border-wine-900 rounded-xl cursor-pointer p-1">
-                            <select id="tier-tab-select" required class="bg-[#090507] border border-wine-900 rounded-xl px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-wine-500">
+                            <input type="color" id="tier-color" value="#800020" title="Color" class="w-full h-9 bg-[#0c0c0e] border border-wine-900 rounded-xl cursor-pointer p-1">
+                            <select id="tier-tab-select" required class="bg-[#0c0c0e] border border-wine-900 rounded-xl px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-wine-500">
                             </select>
                         </div>
 
@@ -622,8 +621,8 @@
 
                     <form id="form-create-tag" onsubmit="handleCreateTag(event)" class="space-y-3">
                         <div class="grid grid-cols-3 gap-2">
-                            <input type="text" id="tag-name" placeholder="Ej: VIP" required class="col-span-2 bg-[#090507] border border-wine-900 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500">
-                            <input type="color" id="tag-color" value="#c92a52" title="Color" class="w-full h-9 bg-[#090507] border border-wine-900 rounded-xl cursor-pointer p-1">
+                            <input type="text" id="tag-name" placeholder="Ej: VIP" required class="col-span-2 bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500">
+                            <input type="color" id="tag-color" value="#c92a52" title="Color" class="w-full h-9 bg-[#0c0c0e] border border-wine-900 rounded-xl cursor-pointer p-1">
                         </div>
                         <button type="submit" class="w-full py-2 bg-wine-700 hover:bg-wine-600 text-white text-xs font-semibold rounded-xl transition-all flex items-center justify-center space-x-1">
                             <i class="ph-bold ph-plus"></i>
@@ -642,7 +641,7 @@
                     </h3>
 
                     <form id="form-create-clan" onsubmit="handleCreateClan(event)" class="space-y-3">
-                        <input type="text" id="clan-name" placeholder="Nombre (Ej: Kings)" required class="w-full bg-[#090507] border border-wine-900 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500">
+                        <input type="text" id="clan-name" placeholder="Nombre (Ej: Kings)" required class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500">
                         <button type="submit" class="w-full py-2 bg-wine-700 hover:bg-wine-600 text-white text-xs font-semibold rounded-xl transition-all flex items-center justify-center space-x-1">
                             <i class="ph-bold ph-plus"></i>
                             <span>Crear Familia</span>
@@ -668,7 +667,7 @@
 
                 <div class="overflow-x-auto">
                     <table id="admin-table" class="w-full text-left text-sm text-slate-300">
-                        <thead class="bg-[#090507] text-wine-300 uppercase text-xs">
+                        <thead class="bg-[#0c0c0e] text-wine-300 uppercase text-xs">
                             <tr>
                                 <th class="py-3 px-4">Usuario</th>
                                 <th class="py-3 px-4">NOMBRE COMPLETO</th>
@@ -686,9 +685,9 @@
 
         <!-- VIEW 11: EN VIVO (TRANSMISIÓN DEL STREAMER) -->
         <section id="view-live" class="view-section hidden transition-opacity duration-300 space-y-6">
-            <div class="flex items-center justify-between border-b border-wine-900/80 pb-4">
+            <div class="page-head">
                 <div>
-                    <h2 class="text-2xl font-bold text-slate-100 uppercase tracking-wide flex items-center gap-2">
+                    <h2 class="page-title">
                         <i class="ph-bold ph-broadcast text-red-400"></i>
                         <span>En Vivo</span>
                     </h2>
@@ -701,9 +700,9 @@
 
         <!-- VIEW 10: CONTROL DE TORNEOS (ADMIN / MODERADOR) -->
         <section id="view-tournaments" class="view-section hidden max-w-6xl mx-auto py-6 sm:py-8 space-y-8">
-            <div class="bg-wine-950/80 border border-wine-900 rounded-2xl p-5 sm:p-6 shadow-2xl flex flex-wrap items-center justify-between gap-4">
+            <div class="page-head">
                 <div>
-                    <h2 class="text-2xl font-bold text-white flex items-center gap-2">
+                    <h2 class="page-title">
                         <i class="ph-bold ph-trophy text-amber-400"></i>
                         <span>Control de Torneos</span>
                     </h2>
@@ -741,11 +740,11 @@
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div>
                             <label class="block text-xs font-semibold text-wine-300 uppercase mb-2">Nombre del Evento</label>
-                            <input type="text" id="event-title-input" placeholder="Ej: Torneo Relámpago AWC" class="w-full bg-[#090507] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-wine-500">
+                            <input type="text" id="event-title-input" placeholder="Ej: Torneo Relámpago AWC" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-wine-500">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-wine-300 uppercase mb-2">Número de Rondas Suizo</label>
-                            <input type="number" id="event-rounds-input" value="3" min="1" max="10" class="w-full bg-[#090507] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-wine-500">
+                            <input type="number" id="event-rounds-input" value="3" min="1" max="10" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-wine-500">
                         </div>
                         <div class="flex items-end">
                             <button onclick="startNewEvent()" class="w-full py-2.5 bg-wine-700 hover:bg-wine-600 text-white font-bold rounded-xl shadow-lg transition-all text-xs flex items-center justify-center space-x-2">
@@ -756,7 +755,7 @@
                     </div>
 
                     <!-- LISTA DE CANCIONES DEL TORNEO -->
-                    <div class="bg-[#090507] border border-wine-900 rounded-xl p-4 space-y-2">
+                    <div class="bg-[#0c0c0e] border border-wine-900 rounded-xl p-4 space-y-2">
                         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                             <label class="block text-xs font-semibold text-wine-300 uppercase flex items-center gap-1.5">
                                 <i class="ph-bold ph-music-notes text-wine-400"></i>
@@ -775,7 +774,7 @@
                         
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div class="flex space-x-2">
-                                <select id="registered-user-select" class="w-full bg-[#090507] border border-wine-900 rounded-xl px-3 py-2 text-xs text-white">
+                                <select id="registered-user-select" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-xs text-white">
                                     <!-- Inyectado dinámicamente -->
                                 </select>
                                 <button onclick="addRegisteredPlayerToEvent()" class="px-4 py-2 bg-wine-800 hover:bg-wine-700 text-white font-bold text-xs rounded-xl flex-shrink-0">
@@ -784,7 +783,7 @@
                             </div>
 
                             <div class="flex space-x-2">
-                                <input type="text" id="bot-name-input" placeholder="Nombre del Bot" class="w-full bg-[#090507] border border-wine-900 rounded-xl px-3 py-2 text-xs text-white">
+                                <input type="text" id="bot-name-input" placeholder="Nombre del Bot" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-xs text-white">
                                 <button onclick="addBotToEvent()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl flex-shrink-0 border border-slate-700">
                                     + Añadir BOT
                                 </button>
@@ -831,7 +830,7 @@
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <div class="md:col-span-2">
                                 <label class="block text-xs font-semibold text-wine-300 uppercase mb-2">Nombre del Evento</label>
-                                <input type="text" id="direct-title-input" placeholder="Ej: Copa Relámpago AWC" class="w-full bg-[#090507] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-wine-500">
+                                <input type="text" id="direct-title-input" placeholder="Ej: Copa Relámpago AWC" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-wine-500">
                             </div>
                             <div class="flex items-end">
                                 <button onclick="startDirectEvent()" class="w-full py-2.5 bg-wine-700 hover:bg-wine-600 text-white font-bold rounded-xl shadow-lg transition-all text-xs flex items-center justify-center space-x-2">
@@ -842,7 +841,7 @@
                         </div>
 
                         <!-- OPCIÓN: LOWER BRACKET -->
-                        <div class="bg-[#090507] border border-wine-900 rounded-xl p-4 space-y-3">
+                        <div class="bg-[#0c0c0e] border border-wine-900 rounded-xl p-4 space-y-3">
                             <label class="block text-xs font-semibold text-wine-300 uppercase flex items-center gap-1.5">
                                 <i class="ph-bold ph-git-fork text-wine-400"></i>
                                 <span>¿Habrá Lower Bracket?</span>
@@ -855,7 +854,7 @@
                         </div>
 
                         <!-- CANCIONES DEL BRACKET PRINCIPAL -->
-                        <div class="bg-[#090507] border border-wine-900 rounded-xl p-4 space-y-2">
+                        <div class="bg-[#0c0c0e] border border-wine-900 rounded-xl p-4 space-y-2">
                             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                                 <label class="block text-xs font-semibold text-wine-300 uppercase flex items-center gap-1.5">
                                     <i class="ph-bold ph-music-notes text-wine-400"></i>
@@ -869,7 +868,7 @@
                         </div>
 
                         <!-- CANCIONES DEL LOWER BRACKET (solo si hay Lower Bracket) -->
-                        <div id="direct-lower-songs-box" class="hidden bg-[#090507] border border-wine-900 rounded-xl p-4 space-y-2">
+                        <div id="direct-lower-songs-box" class="hidden bg-[#0c0c0e] border border-wine-900 rounded-xl p-4 space-y-2">
                             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                                 <label class="block text-xs font-semibold text-wine-300 uppercase flex items-center gap-1.5">
                                     <i class="ph-bold ph-music-notes text-wine-400"></i>
@@ -890,7 +889,7 @@
 
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div class="flex space-x-2">
-                                <select id="direct-user-select" class="w-full bg-[#090507] border border-wine-900 rounded-xl px-3 py-2 text-xs text-white">
+                                <select id="direct-user-select" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-xs text-white">
                                     <!-- Inyectado dinámicamente -->
                                 </select>
                                 <button onclick="addDirectPlayer()" class="px-4 py-2 bg-wine-800 hover:bg-wine-700 text-white font-bold text-xs rounded-xl flex-shrink-0">
@@ -899,7 +898,7 @@
                             </div>
 
                             <div class="flex space-x-2">
-                                <input type="text" id="direct-bot-input" placeholder="Nombre del Bot" class="w-full bg-[#090507] border border-wine-900 rounded-xl px-3 py-2 text-xs text-white">
+                                <input type="text" id="direct-bot-input" placeholder="Nombre del Bot" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-xs text-white">
                                 <button onclick="addDirectBot()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl flex-shrink-0 border border-slate-700">
                                     + Añadir BOT
                                 </button>
@@ -940,7 +939,7 @@
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <div class="md:col-span-2">
                                 <label class="block text-xs font-semibold text-wine-300 uppercase mb-2">Nombre del Evento</label>
-                                <input type="text" id="score-title-input" placeholder="Ej: Gran Torneo por Salas AWC" class="w-full bg-[#090507] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-wine-500">
+                                <input type="text" id="score-title-input" placeholder="Ej: Gran Torneo por Salas AWC" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-wine-500">
                             </div>
                             <div class="flex items-end">
                                 <button onclick="startScoreEvent()" class="w-full py-2.5 bg-wine-700 hover:bg-wine-600 text-white font-bold rounded-xl shadow-lg transition-all text-xs flex items-center justify-center space-x-2">
@@ -956,7 +955,7 @@
                         </p>
 
                         <!-- MODO DEL TORNEO -->
-                        <div class="bg-[#090507] border border-wine-900 rounded-xl p-4 space-y-3">
+                        <div class="bg-[#0c0c0e] border border-wine-900 rounded-xl p-4 space-y-3">
                             <label class="block text-xs font-semibold text-wine-300 uppercase flex items-center gap-1.5">
                                 <i class="ph-bold ph-sliders-horizontal text-wine-400"></i>
                                 <span>Modo del torneo</span>
@@ -977,32 +976,32 @@
                                 <div class="grid grid-cols-3 sm:grid-cols-6 gap-3">
                                     <label class="flex flex-col items-center gap-2 rounded-xl border border-amber-500/60 bg-amber-950/20 p-3 cursor-text">
                                         <span class="text-xs font-black text-amber-300">🥇 1º</span>
-                                        <input type="number" step="any" id="score-beat-pos-1" value="6" onchange="updateBeatConfig()" class="w-full min-w-0 rounded-lg border border-wine-800 bg-[#090507] py-2 text-center text-xl font-extrabold text-amber-400 caret-amber-300 placeholder-slate-600 [color-scheme:dark] focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/60 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <input type="number" step="any" id="score-beat-pos-1" value="6" onchange="updateBeatConfig()" class="w-full min-w-0 rounded-lg border border-wine-800 bg-[#0c0c0e] py-2 text-center text-xl font-extrabold text-amber-400 caret-amber-300 placeholder-slate-600 [color-scheme:dark] focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/60 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
                                         <span class="text-[10px] uppercase tracking-wider text-slate-500">puntos</span>
                                     </label>
                                     <label class="flex flex-col items-center gap-2 rounded-xl border border-slate-400/50 bg-slate-800/20 p-3 cursor-text">
                                         <span class="text-xs font-black text-slate-200">🥈 2º</span>
-                                        <input type="number" step="any" id="score-beat-pos-2" value="5" onchange="updateBeatConfig()" class="w-full min-w-0 rounded-lg border border-wine-800 bg-[#090507] py-2 text-center text-xl font-extrabold text-amber-400 caret-amber-300 placeholder-slate-600 [color-scheme:dark] focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/60 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <input type="number" step="any" id="score-beat-pos-2" value="5" onchange="updateBeatConfig()" class="w-full min-w-0 rounded-lg border border-wine-800 bg-[#0c0c0e] py-2 text-center text-xl font-extrabold text-amber-400 caret-amber-300 placeholder-slate-600 [color-scheme:dark] focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/60 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
                                         <span class="text-[10px] uppercase tracking-wider text-slate-500">puntos</span>
                                     </label>
                                     <label class="flex flex-col items-center gap-2 rounded-xl border border-orange-700/60 bg-orange-950/20 p-3 cursor-text">
                                         <span class="text-xs font-black text-orange-300">🥉 3º</span>
-                                        <input type="number" step="any" id="score-beat-pos-3" value="4" onchange="updateBeatConfig()" class="w-full min-w-0 rounded-lg border border-wine-800 bg-[#090507] py-2 text-center text-xl font-extrabold text-amber-400 caret-amber-300 placeholder-slate-600 [color-scheme:dark] focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/60 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <input type="number" step="any" id="score-beat-pos-3" value="4" onchange="updateBeatConfig()" class="w-full min-w-0 rounded-lg border border-wine-800 bg-[#0c0c0e] py-2 text-center text-xl font-extrabold text-amber-400 caret-amber-300 placeholder-slate-600 [color-scheme:dark] focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/60 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
                                         <span class="text-[10px] uppercase tracking-wider text-slate-500">puntos</span>
                                     </label>
                                     <label class="flex flex-col items-center gap-2 rounded-xl border border-wine-800 bg-wine-950/40 p-3 cursor-text">
                                         <span class="text-xs font-black text-wine-300">4º</span>
-                                        <input type="number" step="any" id="score-beat-pos-4" value="3" onchange="updateBeatConfig()" class="w-full min-w-0 rounded-lg border border-wine-800 bg-[#090507] py-2 text-center text-xl font-extrabold text-amber-400 caret-amber-300 placeholder-slate-600 [color-scheme:dark] focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/60 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <input type="number" step="any" id="score-beat-pos-4" value="3" onchange="updateBeatConfig()" class="w-full min-w-0 rounded-lg border border-wine-800 bg-[#0c0c0e] py-2 text-center text-xl font-extrabold text-amber-400 caret-amber-300 placeholder-slate-600 [color-scheme:dark] focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/60 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
                                         <span class="text-[10px] uppercase tracking-wider text-slate-500">puntos</span>
                                     </label>
                                     <label class="flex flex-col items-center gap-2 rounded-xl border border-wine-800 bg-wine-950/40 p-3 cursor-text">
                                         <span class="text-xs font-black text-wine-300">5º</span>
-                                        <input type="number" step="any" id="score-beat-pos-5" value="2" onchange="updateBeatConfig()" class="w-full min-w-0 rounded-lg border border-wine-800 bg-[#090507] py-2 text-center text-xl font-extrabold text-amber-400 caret-amber-300 placeholder-slate-600 [color-scheme:dark] focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/60 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <input type="number" step="any" id="score-beat-pos-5" value="2" onchange="updateBeatConfig()" class="w-full min-w-0 rounded-lg border border-wine-800 bg-[#0c0c0e] py-2 text-center text-xl font-extrabold text-amber-400 caret-amber-300 placeholder-slate-600 [color-scheme:dark] focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/60 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
                                         <span class="text-[10px] uppercase tracking-wider text-slate-500">puntos</span>
                                     </label>
                                     <label class="flex flex-col items-center gap-2 rounded-xl border border-wine-800 bg-wine-950/40 p-3 cursor-text">
                                         <span class="text-xs font-black text-wine-300">6º</span>
-                                        <input type="number" step="any" id="score-beat-pos-6" value="1" onchange="updateBeatConfig()" class="w-full min-w-0 rounded-lg border border-wine-800 bg-[#090507] py-2 text-center text-xl font-extrabold text-amber-400 caret-amber-300 placeholder-slate-600 [color-scheme:dark] focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/60 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <input type="number" step="any" id="score-beat-pos-6" value="1" onchange="updateBeatConfig()" class="w-full min-w-0 rounded-lg border border-wine-800 bg-[#0c0c0e] py-2 text-center text-xl font-extrabold text-amber-400 caret-amber-300 placeholder-slate-600 [color-scheme:dark] focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500/60 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
                                         <span class="text-[10px] uppercase tracking-wider text-slate-500">puntos</span>
                                     </label>
                                 </div>
@@ -1020,7 +1019,7 @@
                         </div>
 
                         <!-- CANCIONES -->
-                        <div class="bg-[#090507] border border-wine-900 rounded-xl p-4 space-y-2">
+                        <div class="bg-[#0c0c0e] border border-wine-900 rounded-xl p-4 space-y-2">
                             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                                 <label class="block text-xs font-semibold text-wine-300 uppercase flex items-center gap-1.5">
                                     <i class="ph-bold ph-music-notes text-wine-400"></i>
@@ -1040,7 +1039,7 @@
 
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div class="flex space-x-2">
-                                <select id="score-user-select" class="w-full bg-[#090507] border border-wine-900 rounded-xl px-3 py-2 text-xs text-white">
+                                <select id="score-user-select" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-xs text-white">
                                     <!-- Inyectado dinámicamente -->
                                 </select>
                                 <button onclick="addScorePlayer()" class="px-4 py-2 bg-wine-800 hover:bg-wine-700 text-white font-bold text-xs rounded-xl flex-shrink-0">
@@ -1049,7 +1048,7 @@
                             </div>
 
                             <div class="flex space-x-2">
-                                <input type="text" id="score-bot-input" placeholder="Nombre del Bot" class="w-full bg-[#090507] border border-wine-900 rounded-xl px-3 py-2 text-xs text-white">
+                                <input type="text" id="score-bot-input" placeholder="Nombre del Bot" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-xs text-white">
                                 <button onclick="addScoreBot()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl flex-shrink-0 border border-slate-700">
                                     + Añadir BOT
                                 </button>
@@ -1079,7 +1078,7 @@
                             <div class="flex flex-wrap items-end gap-3">
                                 <div>
                                     <label class="block text-[10px] font-semibold text-wine-300 uppercase mb-1">Número de rondas</label>
-                                    <input type="number" id="score-rounds-input" value="3" min="1" max="50" onchange="setScoreRounds(this.value)" class="w-24 bg-[#090507] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-wine-500">
+                                    <input type="number" id="score-rounds-input" value="3" min="1" max="50" onchange="setScoreRounds(this.value)" class="w-24 bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-wine-500">
                                 </div>
                                 <button onclick="reshuffleScoreRooms()" class="px-4 py-2.5 bg-wine-800 hover:bg-wine-700 text-white font-bold text-xs rounded-xl border border-wine-700 flex items-center space-x-2">
                                     <i class="ph-bold ph-shuffle"></i>
@@ -1106,11 +1105,11 @@
     <footer class="site-footer">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col md:flex-row items-center justify-between gap-6">
             <div class="text-center md:text-left">
-                <span class="font-display text-lg font-bold tracking-wide text-white uppercase">Audition World Class LATAM</span>
-                <p class="text-xs text-slate-400 mt-1">Comunidad competitiva · Ranking, Tiers y torneos en formato suizo.</p>
+                <span class="footer-brand">Audition World Class LATAM</span>
+                <p class="text-xs text-zinc-500 mt-1">Comunidad competitiva · Ranking, Tiers y torneos en formato suizo.</p>
             </div>
             <!-- Cambia los "#" por los enlaces reales de tu comunidad -->
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-2">
                 <a href="#" aria-label="Discord" class="social-btn"><i class="ph-bold ph-discord-logo"></i></a>
                 <a href="#" aria-label="WhatsApp" class="social-btn"><i class="ph-bold ph-whatsapp-logo"></i></a>
                 <a href="#" aria-label="Facebook" class="social-btn"><i class="ph-bold ph-facebook-logo"></i></a>
@@ -1118,7 +1117,7 @@
                 <a href="#" aria-label="YouTube" class="social-btn"><i class="ph-bold ph-youtube-logo"></i></a>
             </div>
         </div>
-        <div class="text-center text-[11px] text-slate-500 pb-24 sm:pb-6">© Audition World Class LATAM</div>
+        <div class="footer-copy">© Audition World Class LATAM</div>
     </footer>
 
     <!-- PREVISUALIZACIÓN DE PERFIL FIJA (en móvil se muestra como panel inferior al tocar un nickname) -->
