@@ -1311,7 +1311,76 @@ function generateFirstSwissRound() {
     refreshTournamentViews();
 }
 
-function generatePairingsForRound(roundNum) {
+// Rivales que ya se enfrentaron en rondas anteriores a "roundNum" (incluye al BOT_LIBRE)
+function swissOpponentsBefore(evt, roundNum) {
+    const opp = {};
+    const add = (a, b) => { (opp[a] = opp[a] || new Set()).add(b); };
+    (evt.swissRounds || []).forEach(r => {
+        if (r.roundNumber >= roundNum) return;
+        r.matches.forEach(m => {
+            if (!m.playerA || !m.playerB) return;
+            add(String(m.playerA.id), String(m.playerB.id));
+            add(String(m.playerB.id), String(m.playerA.id));
+        });
+    });
+    // Compatibilidad con torneos antiguos que solo guardaban playedAgainst
+    (evt.participants || []).forEach(p => (p.playedAgainst || []).forEach(o => add(String(p.id), String(o))));
+    return opp;
+}
+
+// Empareja sin repetir rivales. Recorre la lista (ya ordenada por puntos) y prueba
+// primero con los rivales de puntaje más parecido; si se atasca, retrocede.
+// "lookahead" = cuántas rondas futuras deben seguir siendo posibles sin revanchas
+// (evita que una ronda deje a los jugadores sin rivales nuevos más adelante).
+function pairWithoutRepeats(list, opp, lookahead = 0) {
+    let steps = 0;
+    const LIMIT = 200000;
+    const has = (o, a, b) => !!(o[String(a.id)] && o[String(a.id)].has(String(b.id)));
+
+    function withPairs(o, pairs) {
+        const n = {};
+        Object.keys(o).forEach(k => { n[k] = new Set(o[k]); });
+        pairs.forEach(([a, b]) => {
+            (n[String(a.id)] = n[String(a.id)] || new Set()).add(String(b.id));
+            (n[String(b.id)] = n[String(b.id)] || new Set()).add(String(a.id));
+        });
+        return n;
+    }
+
+    // Devuelve un emparejamiento completo que cumpla accept(); null si no hay
+    function search(rest, o, accept) {
+        if (rest.length === 0) return accept([]) ? [] : null;
+        if (++steps > LIMIT) return null;
+        const p1 = rest[0];
+        for (let i = 1; i < rest.length; i++) {
+            const p2 = rest[i];
+            if (has(o, p1, p2)) continue;
+            const sub = search(rest.slice(1, i).concat(rest.slice(i + 1)), o,
+                (tail) => accept([[p1, p2]].concat(tail)));
+            if (sub) return [[p1, p2]].concat(sub);
+        }
+        return null;
+    }
+
+    function feasible(o, depth) {
+        if (depth <= 0) return true;
+        return !!search(list, o, (pairs) => feasible(withPairs(o, pairs), depth - 1));
+    }
+
+    let result = null;
+    if (lookahead > 0) {
+        result = search(list, opp, (pairs) => feasible(withPairs(opp, pairs), lookahead));
+    }
+    if (!result) {
+        steps = 0;
+        result = search(list, opp, () => true);
+    }
+    return result;
+}
+
+// opts.shuffle: mezcla a los jugadores con los mismos puntos (y en la ronda 1, a todos)
+// opts.keep: canción / modo a conservar al volver a mezclar una ronda
+function generatePairingsForRound(roundNum, opts = {}) {
     const evt = state.activeEvent;
     updateLeaderboard();
 
@@ -1320,7 +1389,8 @@ function generatePairingsForRound(roundNum) {
     evt.leaderboard.forEach(item => { pointsOf[item.participant.id] = item.points; });
 
     let pool = evt.participants.filter(p => p.id !== 'bot-bye');
-    pool.sort((a, b) => (pointsOf[b.id] || 0) - (pointsOf[a.id] || 0));
+    if (opts.shuffle) pool = shuffleArray(pool);
+    pool.sort((a, b) => (pointsOf[b.id] || 0) - (pointsOf[a.id] || 0)); // estable: respeta el orden en empates
 
     // Un solo BOT_LIBRE reutilizable cuando hay cantidad impar
     if (pool.length % 2 !== 0) {
@@ -1332,44 +1402,139 @@ function generatePairingsForRound(roundNum) {
         pool.push(bye);
     }
 
-    const matches = [];
-    const paired = new Set();
+    const opp = swissOpponentsBefore(evt, roundNum);
+    // Con pocos jugadores se comprueba que las próximas rondas sigan sin revanchas
+    const remaining = Math.max(0, (evt.maxSwissRounds || roundNum) - roundNum);
+    const lookahead = pool.length <= 12 ? Math.min(remaining, 3) : 0;
+    let pairs = pairWithoutRepeats(pool, opp, lookahead);
+    let repeated = false;
 
-    for (let i = 0; i < pool.length; i++) {
-        const p1 = pool[i];
-        if (paired.has(p1.id)) continue;
+    if (!pairs) {
+        // No hay forma de evitar todas las revanchas (pocos jugadores para tantas rondas)
+        repeated = true;
+        pairs = [];
+        const paired = new Set();
+        for (let i = 0; i < pool.length; i++) {
+            const p1 = pool[i];
+            if (paired.has(p1.id)) continue;
+            let p2 = pool.find((p, j) => j > i && !paired.has(p.id) && !(opp[String(p1.id)] && opp[String(p1.id)].has(String(p.id))));
+            if (!p2) p2 = pool.find((p, j) => j > i && !paired.has(p.id));
+            if (!p2) continue;
+            paired.add(p1.id);
+            paired.add(p2.id);
+            pairs.push([p1, p2]);
+        }
+    }
 
-        let p2 = pool.find((p, j) => j > i && !paired.has(p.id) && !p1.playedAgainst.includes(p.id));
-        if (!p2) p2 = pool.find((p, j) => j > i && !paired.has(p.id));
-        if (!p2) continue;
-
-        paired.add(p1.id);
-        paired.add(p2.id);
-
+    const matches = pairs.map(([p1, p2], idx) => {
         // Si le toca el bye, el jugador real gana automáticamente
         let winnerId = null;
         if (p1.id === 'bot-bye') winnerId = String(p2.id);
         if (p2.id === 'bot-bye') winnerId = String(p1.id);
-
-        matches.push({
-            matchId: `m-${roundNum}-${matches.length}`,
+        return {
+            matchId: `m-${roundNum}-${idx}`,
             playerA: p1,
             playerB: p2,
             winnerId,
             pointsAwarded: 3
-        });
-    }
+        };
+    });
 
+    const keep = opts.keep || {};
     evt.swissRounds.push({
         roundNumber: roundNum,
         matches,
-        currentSong: getRandomSong(),
-        gameMode: pickMode(evt),
-        songRollId: Date.now(),
+        currentSong: keep.currentSong || getRandomSong(),
+        gameMode: keep.gameMode !== undefined ? keep.gameMode : pickMode(evt),
+        songRollId: keep.songRollId || Date.now(),
         isCompleted: false
     });
 
     updateLeaderboard();
+    if (repeated) showToast('No hay suficientes jugadores para evitar todos los versus repetidos en esta ronda.', 'warning');
+    return !repeated;
+}
+
+// Clave de los enfrentamientos de una ronda (para saber si la mezcla cambió algo)
+function swissPairKey(round) {
+    return round.matches.map(m => [String(m.playerA.id), String(m.playerB.id)].sort().join('-')).sort().join('|');
+}
+
+// "Mezclar inscritos" con la ronda ya en juego: nuevos versus sin repetir rivales anteriores
+async function reshuffleSwissRound() {
+    let evt = state.activeEvent;
+    if (!evt || evt.status !== 'SWISS') return;
+    let round = evt.swissRounds[evt.currentRound - 1];
+    if (!round) return;
+
+    const hasResults = round.matches.some(m => m.winnerId && m.playerA.id !== 'bot-bye' && m.playerB.id !== 'bot-bye');
+    if (hasResults) {
+        const ok = await confirmDialog('Esta ronda ya tiene ganadores marcados. Si mezclas, se borrarán los resultados de esta ronda. ¿Continuar?', {
+            danger: true, confirmText: 'Mezclar inscritos'
+        });
+        if (!ok) return;
+        evt = state.activeEvent;
+        if (!evt || evt.status !== 'SWISS') return;
+        round = evt.swissRounds[evt.currentRound - 1];
+        if (!round) return;
+    }
+
+    saveHistoryState();
+    const roundNum = round.roundNumber;
+    const before = swissPairKey(round);
+    const keep = { currentSong: round.currentSong, gameMode: round.gameMode, songRollId: round.songRollId };
+    let changed = false;
+
+    // Hasta 15 intentos para conseguir versus distintos a los actuales
+    for (let t = 0; t < 15; t++) {
+        evt.swissRounds = evt.swissRounds.filter(r => r.roundNumber !== roundNum);
+        generatePairingsForRound(roundNum, { shuffle: true, keep });
+        if (swissPairKey(evt.swissRounds[evt.swissRounds.length - 1]) !== before) { changed = true; break; }
+    }
+
+    saveState();
+    refreshTournamentViews();
+    showToast(changed
+        ? 'Inscritos mezclados: nuevos versus sin repetir rivales de rondas anteriores.'
+        : 'No hay otra combinación posible sin repetir versus.', changed ? 'success' : 'warning');
+}
+
+// "Mezclar inscritos" antes de empezar: cambia el orden de la lista (la ronda 1 empareja 1º vs 2º, 3º vs 4º...)
+function shuffleSwissParticipants() {
+    if (!state.activeEvent || state.activeEvent.status !== 'SETUP') {
+        alert('Primero crea el evento e inscribe a los participantes.');
+        return;
+    }
+    if (tempParticipants.length < 2) {
+        alert('Inscribe al menos 2 participantes para mezclar.');
+        return;
+    }
+    tempParticipants = shuffleArray(tempParticipants);
+    state.activeEvent.participants = JSON.parse(JSON.stringify(tempParticipants));
+    saveState();
+    renderParticipantsBadges();
+    showToast('Inscritos mezclados. La Ronda 1 emparejará en este nuevo orden.', 'success');
+}
+
+// "Mezclar inscritos" en Play Off Directo antes de generar el bracket
+function shuffleDirectParticipants() {
+    const evt = state.activeEvent;
+    if (!evt || evt.type !== 'DIRECT' || evt.status !== 'SETUP') {
+        alert('Primero crea un Play Off Directo.');
+        return;
+    }
+    if (evt.direct) {
+        reshuffleDirectBracket();
+        return;
+    }
+    if (evt.participants.length < 2) {
+        alert('Inscribe al menos 2 participantes para mezclar.');
+        return;
+    }
+    evt.participants = shuffleArray(evt.participants);
+    saveState();
+    renderDirectParticipantsBadges();
+    showToast('Inscritos mezclados. Al generar el bracket los versus serán aleatorios.', 'success');
 }
 
 function reRollRoundSong(roundIndex) {
@@ -2117,7 +2282,7 @@ async function reshuffleDirectBracket() {
     if (hasDirectResults(evt.direct)) {
         const ok = await confirmDialog(
             'Ya hay resultados marcados. Si mezclas de nuevo, se reiniciarán todos los resultados del bracket. ¿Continuar?',
-            { danger: true, confirmText: 'Mezclar de nuevo' }
+            { danger: true, confirmText: 'Mezclar inscritos' }
         );
         if (!ok) return;
     }
@@ -2376,7 +2541,7 @@ function renderDirectAdmin() {
                     <i class="ph-bold ph-arrow-u-up-left"></i> <span>Retroceder</span>
                 </button>
                 <button onclick="reshuffleDirectBracket()" class="px-3 py-1.5 bg-wine-800 hover:bg-wine-700 text-white rounded-lg text-xs font-bold border border-wine-700 flex items-center space-x-1">
-                    <i class="ph-bold ph-shuffle"></i> <span>Mezclar de nuevo</span>
+                    <i class="ph-bold ph-shuffle"></i> <span>Mezclar inscritos</span>
                 </button>
                 ${d.champion ? `
                     <button onclick="finishAndSaveEvent()" class="px-4 py-1.5 bg-green-700 hover:bg-green-600 text-white rounded-lg text-xs font-bold shadow-lg">
@@ -3838,10 +4003,15 @@ function renderTournamentAdmin() {
                     <h4 class="text-lg font-bold text-white">${escapeHtml(state.activeEvent.title)} - Ronda ${state.activeEvent.currentRound} de ${state.activeEvent.maxSwissRounds}</h4>
                     <p class="text-xs text-slate-400">Selecciona con ✔️ al ganador de cada enfrentamiento.</p>
                 </div>
-                <div class="flex space-x-2">
+                <div class="flex flex-wrap justify-end gap-2">
                     <button onclick="undoTournamentStep()" class="px-3 py-1.5 bg-amber-950 hover:bg-amber-900 text-amber-300 rounded-lg text-xs font-bold border border-amber-800/60 flex items-center space-x-1">
                         <i class="ph-bold ph-arrow-u-up-left"></i> <span>Retroceder</span>
                     </button>
+                    ${state.activeEvent.status === 'SWISS' ? `
+                        <button onclick="reshuffleSwissRound()" class="px-3 py-1.5 bg-wine-800 hover:bg-wine-700 text-white rounded-lg text-xs font-bold border border-wine-700 flex items-center space-x-1" title="Nuevos versus para esta ronda, sin repetir rivales">
+                            <i class="ph-bold ph-shuffle"></i> <span>Mezclar inscritos</span>
+                        </button>
+                    ` : ''}
                     <button onclick="addExtraSwissRound()" class="px-3 py-1.5 bg-wine-800 hover:bg-wine-700 text-white rounded-lg text-xs font-bold border border-wine-700">
                         + Ronda Extra
                     </button>

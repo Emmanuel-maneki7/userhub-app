@@ -866,7 +866,11 @@
                             <div id="event-participants-badges" class="flex flex-wrap gap-2"></div>
                         </div>
 
-                        <div class="pt-2 flex justify-end">
+                        <div class="pt-2 flex flex-col sm:flex-row justify-end gap-2">
+                            <button onclick="shuffleSwissParticipants()" class="w-full sm:w-auto px-5 py-2.5 bg-wine-800 hover:bg-wine-700 text-white font-bold text-xs rounded-xl border border-wine-700 flex items-center justify-center space-x-2">
+                                <i class="ph-bold ph-shuffle"></i>
+                                <span>Mezclar inscritos</span>
+                            </button>
                             <button onclick="generateFirstSwissRound()" class="w-full sm:w-auto px-6 py-2.5 bg-green-700 hover:bg-green-600 text-white font-bold text-xs rounded-xl shadow-lg flex items-center justify-center space-x-2">
                                 <i class="ph-bold ph-lightning"></i>
                                 <span>Generar Ronda 1 con Sorteo de Canción</span>
@@ -1000,7 +1004,11 @@
                             <div id="direct-participants-badges" class="flex flex-wrap gap-2"></div>
                         </div>
 
-                        <div class="pt-2 flex justify-end">
+                        <div class="pt-2 flex flex-col sm:flex-row justify-end gap-2">
+                            <button onclick="shuffleDirectParticipants()" class="w-full sm:w-auto px-5 py-2.5 bg-wine-800 hover:bg-wine-700 text-white font-bold text-xs rounded-xl border border-wine-700 flex items-center justify-center space-x-2">
+                                <i class="ph-bold ph-shuffle"></i>
+                                <span>Mezclar inscritos</span>
+                            </button>
                             <button onclick="generateDirectBracketAction()" class="w-full sm:w-auto px-6 py-2.5 bg-green-700 hover:bg-green-600 text-white font-bold text-xs rounded-xl shadow-lg flex items-center justify-center space-x-2">
                                 <i class="ph-bold ph-shuffle"></i>
                                 <span>Generar Bracket con Versus Aleatorios</span>
