@@ -16,7 +16,9 @@ const PORT = process.env.PORT || 3000;
 //    ADMIN_USER      usuario del administrador principal (por defecto "admin")
 //    ADMIN_PASSWORD  contraseña del administrador principal
 //    JWT_SECRET      texto largo y aleatorio para firmar las sesiones
+//    USERS_PANEL_PASSWORD  clave para abrir "Cuentas registradas" en el Panel Admin
 // =====================================================================
+const USERS_PANEL_PASSWORD = process.env.USERS_PANEL_PASSWORD || '';
 const ADMIN_USER = (process.env.ADMIN_USER || 'admin').toLowerCase();
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 if (!ADMIN_PASSWORD) {
@@ -38,6 +40,22 @@ app.set('trust proxy', 1); // Render está detrás de un proxy: así se ve la IP
 app.disable('x-powered-by');
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
+
+// =====================================================================
+//  TIEMPO REAL: cada cambio guardado sube la "versión" de los datos.
+//  Las páginas abiertas consultan /api/sync cada pocos segundos y, si la
+//  versión cambió, vuelven a cargar todo. Así todos ven lo mismo.
+// =====================================================================
+let dataVersion = Date.now();
+app.use((req, res, next) => {
+  const readOnly = req.method === 'GET' || req.path === '/api/users/login' || req.path.startsWith('/api/admin/');
+  if (!readOnly) {
+    res.on('finish', () => {
+      if (res.statusCode < 400) dataVersion++;
+    });
+  }
+  next();
+});
 
 // =====================================================================
 //  HELPERS
@@ -188,6 +206,26 @@ app.get('/api/health', (req, res) => {
   res.json({ message: "Backend OK" });
 });
 
+app.get('/api/sync', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ v: dataVersion });
+});
+
+// GET: Transmisión en vivo
+function liveJson(row) {
+  if (!row) return null;
+  return { on: row.on, name: row.name, title: row.title, url: row.url, avatar: row.avatar, ts: new Date(row.updatedAt).getTime() };
+}
+app.get('/api/live', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    res.json(liveJson(await prisma.liveStream.findUnique({ where: { id: 1 } })));
+  } catch (error) {
+    console.error("Error al obtener la transmisión:", error);
+    res.status(500).json({ error: "Error al obtener la transmisión" });
+  }
+});
+
 // GET: Pestañas con sus Tiers asociados
 app.get('/api/tabs', async (req, res) => {
   try {
@@ -220,7 +258,7 @@ app.get('/api/users', async (req, res) => {
 app.get('/api/clans', async (req, res) => {
   try {
     const clans = await prisma.clan.findMany({ orderBy: { name: 'asc' } });
-    res.json(clans);
+    res.json(clans.filter(c => !String(c.name).startsWith('__LIVE__')));
   } catch (error) {
     console.error("Error al obtener familias:", error);
     res.status(500).json({ error: "Error al obtener familias" });
@@ -627,6 +665,111 @@ app.put('/api/users/:id/role', ...staff, async (req, res) => {
   }
 });
 
+// --- TRANSMISIÓN EN VIVO ---
+
+function validHttpUrl(value, max) {
+  if (typeof value !== 'string' || value.length > max) return false;
+  try {
+    const u = new URL(value);
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch (e) {
+    return false;
+  }
+}
+
+// PUT: Publicar o actualizar la transmisión
+app.put('/api/live', ...staff, async (req, res) => {
+  const name = cleanText(req.body?.name, 60) || '';
+  const title = cleanText(req.body?.title, 120) || '';
+  const url = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+  const avatar = typeof req.body?.avatar === 'string' ? req.body.avatar.trim() : '';
+
+  if (name.length < 2) return res.status(400).json({ error: "Escribe el nombre del streamer" });
+  if (!validHttpUrl(url, 500)) return res.status(400).json({ error: "El enlace de la transmisión no es válido" });
+  if (avatar && !validHttpUrl(avatar, 500)) return res.status(400).json({ error: "El enlace de la foto no es válido" });
+
+  try {
+    const data = { on: true, name, title, url, avatar };
+    const row = await prisma.liveStream.upsert({ where: { id: 1 }, update: data, create: { id: 1, ...data } });
+    res.json(liveJson(row));
+  } catch (error) {
+    console.error("Error al guardar la transmisión:", error);
+    res.status(400).json({ error: "No se pudo guardar la transmisión" });
+  }
+});
+
+// DELETE: Finalizar la transmisión (se conservan los datos para volver a publicarla)
+app.delete('/api/live', ...staff, async (req, res) => {
+  try {
+    const row = await prisma.liveStream.upsert({ where: { id: 1 }, update: { on: false }, create: { id: 1, on: false } });
+    res.json(liveJson(row));
+  } catch (error) {
+    console.error("Error al finalizar la transmisión:", error);
+    res.status(400).json({ error: "No se pudo finalizar la transmisión" });
+  }
+});
+
+// --- CUENTAS REGISTRADAS (protegidas con USERS_PANEL_PASSWORD) ---
+// Las contraseñas están cifradas y NO se pueden ver: si alguien la olvida,
+// se le genera una contraseña temporal nueva.
+function requirePanelKey(req, res, next) {
+  if (!USERS_PANEL_PASSWORD) {
+    return res.status(503).json({ error: "Falta configurar USERS_PANEL_PASSWORD en el servidor" });
+  }
+  const key = `panel|${req.ip}`;
+  if (isLoginBlocked(key)) {
+    return res.status(429).json({ error: "Demasiados intentos. Espera 15 minutos." });
+  }
+  if (!safeEqual(String(req.body?.key || ''), USERS_PANEL_PASSWORD)) {
+    registerLoginFail(key);
+    return res.status(403).json({ error: "Clave incorrecta", panel: true }); // 403: no cierra la sesión del admin
+  }
+  loginAttempts.delete(key);
+  next();
+}
+
+function tempPassword() {
+  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+  let out = '';
+  const bytes = crypto.randomBytes(8);
+  for (let i = 0; i < 8; i++) out += chars[bytes[i] % chars.length];
+  return out;
+}
+
+// POST: Lista de cuentas registradas
+app.post('/api/admin/users-panel', ...staff, requirePanelKey, async (req, res) => {
+  try {
+    const users = await prisma.user.findMany({ orderBy: { createdAt: 'desc' } });
+    res.json(users.map(u => ({
+      id: u.id,
+      nickname: u.nickname,
+      nombres: u.nombres,
+      genero: u.genero,
+      familia: u.familia,
+      role: normalizeRole(u.role),
+      createdAt: u.createdAt
+    })));
+  } catch (error) {
+    console.error("Error al listar cuentas:", error);
+    res.status(500).json({ error: "No se pudo obtener la lista de cuentas" });
+  }
+});
+
+// POST: Restablecer la contraseña de un usuario (devuelve una temporal, una sola vez)
+app.post('/api/admin/users/:id/reset-password', ...staff, requirePanelKey, async (req, res) => {
+  try {
+    const plain = tempPassword();
+    const user = await prisma.user.update({
+      where: { id: Number(req.params.id) },
+      data: { password: await hashPassword(plain) }
+    });
+    res.json({ nickname: user.nickname, password: plain });
+  } catch (error) {
+    console.error("Error al restablecer contraseña:", error);
+    res.status(400).json({ error: "No se pudo restablecer la contraseña" });
+  }
+});
+
 // --- ETIQUETAS ---
 
 // POST: Crear Etiqueta
@@ -790,6 +933,17 @@ async function ensureDatabase() {
     `CREATE TABLE IF NOT EXISTS "_TagToUser" ("A" INTEGER NOT NULL, "B" INTEGER NOT NULL)`,
     `CREATE UNIQUE INDEX IF NOT EXISTS "_TagToUser_AB_unique" ON "_TagToUser"("A", "B")`,
     `CREATE INDEX IF NOT EXISTS "_TagToUser_B_index" ON "_TagToUser"("B")`,
+    `CREATE TABLE IF NOT EXISTS "LiveStream" (
+      "id" INTEGER NOT NULL DEFAULT 1,
+      "on" BOOLEAN NOT NULL DEFAULT false,
+      "name" TEXT NOT NULL DEFAULT '',
+      "title" TEXT NOT NULL DEFAULT '',
+      "url" TEXT NOT NULL DEFAULT '',
+      "avatar" TEXT NOT NULL DEFAULT '',
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "LiveStream_pkey" PRIMARY KEY ("id"))`,
+    // Limpieza: la versión anterior guardaba el en vivo como "familias" falsas
+    `DELETE FROM "Clan" WHERE left("name", 8) = '__LIVE__'`,
     `DO $$ BEGIN
        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '_TagToUser_A_fkey') THEN
          ALTER TABLE "_TagToUser" ADD CONSTRAINT "_TagToUser_A_fkey" FOREIGN KEY ("A") REFERENCES "Tag"("id") ON DELETE CASCADE ON UPDATE CASCADE;

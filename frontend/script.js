@@ -230,6 +230,7 @@ function resetPasswordToggles() {
         try {
             const method = String((init && init.method) || 'GET').toUpperCase();
             const isLogin = url.indexOf('/users/login') !== -1;
+            const isPanel = url.indexOf('/admin/users') !== -1; // el panel de cuentas muestra sus propios mensajes
             if (isApi && !isLogin && res.status === 401 && state.currentUser) {
                 if (Date.now() - lastToast > 4000) {
                     lastToast = Date.now();
@@ -239,7 +240,7 @@ function resetPasswordToggles() {
                 saveState();
                 if (typeof renderNavActions === 'function') renderNavActions();
                 navigateTo('view-login');
-            } else if (isApi && res.status === 403 && method !== 'GET' && Date.now() - lastToast > 4000) {
+            } else if (isApi && !isPanel && res.status === 403 && method !== 'GET' && Date.now() - lastToast > 4000) {
                 lastToast = Date.now();
                 showToast('No tienes permisos para hacer esta acción.', 'error');
             }
@@ -477,13 +478,16 @@ function saveState() {
 
 async function fetchGlobalConfig() {
     try {
-        const [clansRes, tiersRes, tabsRes, tagsRes, historyRes] = await Promise.all([
+        const [clansRes, tiersRes, tabsRes, tagsRes, historyRes, liveRes] = await Promise.all([
             fetch(`${API_BASE}/clans`),
             fetch(`${API_BASE}/tiers`),
             fetch(`${API_BASE}/tabs`),
             fetch(`${API_BASE}/tags`),
-            fetch(`${API_BASE}/events/history`)
+            fetch(`${API_BASE}/events/history`),
+            fetch(`${API_BASE}/live`, { cache: 'no-store' })
         ]);
+
+        if (liveRes.ok) applyLive(await liveRes.json());
 
         if (tagsRes.ok) {
             const dbTags = await tagsRes.json();
@@ -504,7 +508,6 @@ async function fetchGlobalConfig() {
             if (realClans.length > 0) {
                 state.clans = ['Sin Familia / Ninguno', ...realClans];
             }
-            applyLiveFromClans(dbClans);
         }
 
         if (tabsRes.ok) {
@@ -533,7 +536,7 @@ async function fetchGlobalConfig() {
 function navigateTo(viewId) {
     const isPrivileged = isPrivilegedUser();
 
-    if ((viewId === 'view-admin' || viewId === 'view-tournaments' || viewId === 'view-event-history') && !isPrivileged) {
+    if ((viewId === 'view-admin' || viewId === 'view-tournaments') && !isPrivileged) {
         const requestedView = viewId;
         viewId = 'view-home';
         if (state.currentUser && state.currentUser.id) {
@@ -605,10 +608,10 @@ function renderNavActions() {
             ${navLinkHTML('view-events', 'ph-calendar-star', 'Eventos')}
             ${navLinkHTML('view-tiers', 'ph-ranking', 'Tiers')}
             ${liveNavButtonHTML()}
+            ${navLinkHTML('view-event-history', 'ph-clock-counter-clockwise', 'Historial')}
             ${isPrivileged ? `
                 <span class="nav-sep" aria-hidden="true"></span>
                 ${navLinkHTML('view-tournaments', 'ph-trophy', 'Torneos')}
-                ${navLinkHTML('view-event-history', 'ph-clock-counter-clockwise', 'Historial')}
                 ${navLinkHTML('view-admin', 'ph-shield-check', 'Admin')}
             ` : ''}
             <span class="nav-sep" aria-hidden="true"></span>
@@ -637,6 +640,7 @@ function renderNavActions() {
         navContainer.innerHTML = `
             ${navLinkHTML('view-tiers', 'ph-ranking', 'Tiers')}
             ${liveNavButtonHTML()}
+            ${navLinkHTML('view-event-history', 'ph-clock-counter-clockwise', 'Historial')}
             <span class="nav-sep" aria-hidden="true"></span>
             ${navLinkHTML('view-login', 'ph-sign-in', 'Iniciar sesión')}
             <button type="button" onclick="navigateTo('view-register')" class="nav-cta" title="Registrarse">
@@ -657,6 +661,167 @@ function renderNavActions() {
             `;
         }
     }
+}
+
+// ===== CUENTAS REGISTRADAS (Panel Admin, protegido con clave) =====
+// La clave solo se guarda en memoria mientras la página está abierta.
+let usersPanelKey = null;
+let usersPanelList = [];
+
+async function usersPanelRequest(path, key) {
+    const res = await fetch(`${API_BASE}/admin/${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key })
+    });
+    const data = await res.json().catch(() => null);
+    return { ok: res.ok, status: res.status, data };
+}
+
+async function unlockUsersPanel(e) {
+    if (e) e.preventDefault();
+    const input = document.getElementById('users-panel-key');
+    const key = input ? input.value : '';
+    if (!key) return;
+    try {
+        const r = await usersPanelRequest('users-panel', key);
+        if (!r.ok) {
+            alert((r.data && r.data.error) || `No se pudo abrir el panel (error ${r.status}).`);
+            return;
+        }
+        usersPanelKey = key;
+        usersPanelList = Array.isArray(r.data) ? r.data : [];
+        if (input) input.value = '';
+        document.getElementById('users-panel-unlock').classList.add('hidden');
+        document.getElementById('users-panel-content').classList.remove('hidden');
+        document.getElementById('users-panel-lock').classList.remove('hidden');
+        renderUsersPanel();
+    } catch (err) {
+        alert('No se pudo conectar con el servidor.');
+    }
+}
+
+function lockUsersPanel() {
+    usersPanelKey = null;
+    usersPanelList = [];
+    const body = document.getElementById('users-panel-body');
+    if (body) body.innerHTML = '';
+    document.getElementById('users-panel-unlock').classList.remove('hidden');
+    document.getElementById('users-panel-content').classList.add('hidden');
+    document.getElementById('users-panel-lock').classList.add('hidden');
+}
+
+function renderUsersPanel() {
+    const body = document.getElementById('users-panel-body');
+    if (!body || !usersPanelKey) return;
+    const q = String((document.getElementById('users-panel-search') || {}).value || '').trim().toLowerCase();
+    const list = usersPanelList.filter(u => !q || String(u.nickname).toLowerCase().includes(q) || String(u.nombres || '').toLowerCase().includes(q));
+    if (list.length === 0) {
+        body.innerHTML = `<tr><td colspan="6" class="py-6 px-4 text-center text-slate-500">No hay cuentas que coincidan.</td></tr>`;
+        return;
+    }
+    body.innerHTML = list.map(u => `
+        <tr>
+            <td class="py-3 px-4 font-semibold text-white">${escapeHtml(u.nickname)}</td>
+            <td class="py-3 px-4">${escapeHtml(u.nombres || '-')}</td>
+            <td class="py-3 px-4 text-slate-400">${escapeHtml(u.familia || '-')}</td>
+            <td class="py-3 px-4">${u.role === 'MODERATOR' ? '<span class="role-chip role-mod">MOD</span>' : '<span class="text-slate-400">Usuario</span>'}</td>
+            <td class="py-3 px-4 text-slate-400 whitespace-nowrap">${u.createdAt ? new Date(u.createdAt).toLocaleDateString('es-PE') : '-'}</td>
+            <td class="py-3 px-4">
+                <button onclick="resetUserPassword(${Number(u.id)})" class="px-3 py-1.5 bg-wine-900 hover:bg-wine-800 text-wine-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1 border border-wine-800 whitespace-nowrap">
+                    <i class="ph-bold ph-key"></i><span>Restablecer contraseña</span>
+                </button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+async function resetUserPassword(userId) {
+    if (!usersPanelKey) return;
+    const user = usersPanelList.find(u => Number(u.id) === Number(userId));
+    if (!user) return;
+    const ok = await confirmDialog(`Se creará una contraseña temporal nueva para "${user.nickname}". Su contraseña actual dejará de funcionar.`, {
+        title: 'Restablecer contraseña', confirmText: 'Restablecer', danger: true
+    });
+    if (!ok) return;
+    try {
+        const r = await usersPanelRequest(`users/${Number(userId)}/reset-password`, usersPanelKey);
+        if (!r.ok) {
+            if (r.data && r.data.panel) lockUsersPanel();
+            alert((r.data && r.data.error) || `No se pudo restablecer (error ${r.status}).`);
+            return;
+        }
+        const pass = r.data.password;
+        try { if (navigator.clipboard) navigator.clipboard.writeText(pass).catch(() => {}); } catch (e) { /* ignorar */ }
+        // Se muestra en una ventana que no se cierra sola, con la contraseña lista para copiar
+        await promptDialog(`Pásale esta contraseña temporal a ${r.data.nickname} y pídele que la cambie en "Editar perfil". Ya no se podrá volver a ver.`, pass, {
+            title: 'Contraseña temporal creada'
+        });
+    } catch (err) {
+        alert('No se pudo conectar con el servidor.');
+    }
+}
+
+// ===== TIEMPO REAL =====
+let syncVersion = null;
+let syncBusy = false;
+let lastFullRefresh = Date.now();
+
+function isViewOpen(id) {
+    const el = document.getElementById(id);
+    return !!(el && !el.classList.contains('hidden'));
+}
+
+// ¿El usuario está escribiendo dentro de esta vista? (para no borrarle lo que escribe)
+function isEditingIn(viewId) {
+    const a = document.activeElement;
+    const view = document.getElementById(viewId);
+    return !!(a && view && view.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+}
+
+async function refreshEverything() {
+    const evtBefore = JSON.stringify(state.activeEvent);
+    await Promise.all([fetchUsers(), fetchActiveEventFromDB()]);
+    lastFullRefresh = Date.now();
+    const eventChanged = JSON.stringify(state.activeEvent) !== evtBefore;
+
+    renderNavActions();
+    renderLiveBanner();
+    if (isViewOpen('view-home')) { renderPublicTiers(); renderHomeStats(); }
+    if (isViewOpen('view-tiers')) renderPublicTiers();
+    if (isViewOpen('view-event-history')) renderEventHistory();
+    if (isViewOpen('view-live')) renderLiveView();
+    if (isViewOpen('view-events') && eventChanged) renderUserEventsView(true);
+    if (isViewOpen('view-tournaments') && eventChanged && !isEditingIn('view-tournaments')) {
+        renderTournamentAdmin();
+        syncTournamentSetupUI();
+    }
+    if (isViewOpen('view-admin') && !isEditingIn('view-admin')) renderAdminPanel();
+    if (isViewOpen('view-profile-card') && typeof renderProfileCard === 'function') renderProfileCard();
+}
+
+async function syncTick() {
+    if (syncBusy || document.hidden) return;
+    syncBusy = true;
+    try {
+        const res = await fetch(`${API_BASE}/sync`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const { v } = await res.json();
+        const changed = syncVersion !== null && v !== syncVersion;
+        syncVersion = v;
+        if (changed || Date.now() - lastFullRefresh > 60000) await refreshEverything();
+    } catch (e) {
+        /* sin conexión: se reintenta en el siguiente ciclo */
+    } finally {
+        syncBusy = false;
+    }
+}
+
+function startRealtimeSync() {
+    syncTick();
+    setInterval(syncTick, 4000);
+    // Al volver a la pestaña se actualiza enseguida
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) syncTick(); });
 }
 
 // ===== MIGRACIÓN: datos que antes solo vivían en este navegador =====
@@ -980,6 +1145,7 @@ async function deleteActiveEvent() {
 }
 
 async function deleteHistoryEvent(index) {
+    if (!isPrivilegedUser()) return;
     if (index < 0 || index >= state.eventHistory.length) return;
 
     const evt = state.eventHistory[index];
@@ -1363,7 +1529,7 @@ function syncSessionWithServer(users) {
         showToast('Ahora eres Moderador: ya tienes acceso a Control de Torneos y al Panel Admin.', 'success');
     } else if (wasPrivileged && !nowPrivileged) {
         showToast('Tu rol de Moderador fue retirado.', 'warning');
-        const guarded = ['view-admin', 'view-tournaments', 'view-event-history'];
+        const guarded = ['view-admin', 'view-tournaments'];
         const onGuardedView = guarded.some(id => {
             const el = document.getElementById(id);
             return el && !el.classList.contains('hidden');
@@ -3037,11 +3203,9 @@ function tabForEvent(evt) {
 // =====================================================================
 //  EN VIVO: transmisión de un streamer (YouTube, Twitch, Facebook, TikTok, Kick u otra)
 // =====================================================================
-// Los datos se guardan en el servidor para que TODOS los vean. Como tu servidor no tiene una ruta propia
-// para esto, se guardan dentro de la lista de familias (/api/clans) como filas especiales que empiezan por
-// "__LIVE__" y que la página oculta. Nunca aparecen como familias en la web.
+// Los datos se guardan en el servidor (/api/live) para que TODOS los vean.
+// LIVE_PREFIX solo sirve para ocultar filas antiguas que la versión anterior guardaba como familias.
 const LIVE_PREFIX = '__LIVE__';
-const LIVE_CHUNK = 90;
 state.live = null;
 let liveRenderedSig = null;
 let liveFormFor = null;
@@ -3059,16 +3223,6 @@ const LIVE_PLATFORMS = {
 
 function isLiveClanName(n) {
     return typeof n === 'string' && n.indexOf(LIVE_PREFIX) === 0;
-}
-
-function b64urlEncode(str) {
-    return btoa(unescape(encodeURIComponent(str))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function b64urlDecode(s) {
-    let b = String(s).replace(/-/g, '+').replace(/_/g, '/');
-    while (b.length % 4) b += '=';
-    return decodeURIComponent(escape(atob(b)));
 }
 
 function liveHostKey(host) {
@@ -3151,42 +3305,16 @@ function parseStreamUrl(raw) {
 }
 
 // ---------------------------------------------------------------------
-//  Guardado compartido (filas especiales dentro de /api/clans)
+//  Guardado compartido en el servidor (/api/live)
 // ---------------------------------------------------------------------
 function liveSignature(l) {
-    return l ? `${l.on ? 1 : 0}|${l.ts}|${l.url}|${l.name}` : 'none';
+    return l ? `${l.on ? 1 : 0}|${l.ts}|${l.url}|${l.name}|${l.title}|${l.avatar}` : 'none';
 }
 
-// Lee la transmisión guardada: toma la versión más nueva que esté completa
-function parseLiveFromClans(dbClans) {
-    const groups = {};
-    (dbClans || []).forEach(c => {
-        const name = c && c.name;
-        if (!isLiveClanName(name)) return;
-        const m = name.slice(LIVE_PREFIX.length).match(/^([a-z0-9]+)_(\d+)_(\d+)_(.+)$/);
-        if (!m) return;
-        const g = groups[m[1]] = groups[m[1]] || { count: parseInt(m[3], 10), chunks: {} };
-        g.chunks[parseInt(m[2], 10)] = m[4];
-    });
-
-    const versions = Object.keys(groups).sort((a, b) => parseInt(b, 36) - parseInt(a, 36));
-    for (const v of versions) {
-        const g = groups[v];
-        if (Object.keys(g.chunks).length !== g.count) continue; // versión incompleta: se ignora
-        try {
-            const joined = Array.from({ length: g.count }, (_, i) => g.chunks[i]).join('');
-            const data = JSON.parse(b64urlDecode(joined));
-            if (data && typeof data === 'object') return data;
-        } catch (e) { /* se prueba con la versión anterior */ }
-    }
-    return null;
-}
-
-function applyLiveFromClans(dbClans) {
-    const next = parseLiveFromClans(dbClans);
+function applyLive(next) {
     const before = liveSignature(state.live);
-    state.live = next;
-    if (liveSignature(next) !== before) onLiveChanged();
+    state.live = next && typeof next === 'object' ? next : null;
+    if (liveSignature(state.live) !== before) onLiveChanged();
 }
 
 function onLiveChanged() {
@@ -3199,68 +3327,31 @@ function onLiveChanged() {
 
 async function refreshLiveOnly() {
     try {
-        const res = await fetch(`${API_BASE}/clans`);
+        const res = await fetch(`${API_BASE}/live`, { cache: 'no-store' });
         if (!res.ok) return;
-        applyLiveFromClans(await res.json());
+        applyLive(await res.json());
     } catch (e) { /* sin conexión: se mantiene lo que había */ }
 }
 
+// Publica (data.on = true) o finaliza (data.on = false) la transmisión
 async function persistLive(data) {
-    const ver = Date.now().toString(36);
-    const myPrefix = (LIVE_PREFIX + ver + '_').toLowerCase();
-
-    // Borra las filas de ESTA versión (aunque el servidor haya cambiado mayúsculas/minúsculas)
-    const cleanupVersion = async () => {
-        try {
-            const r = await fetch(`${API_BASE}/clans`);
-            if (!r.ok) return;
-            const rows = (await r.json()).map(c => c.name).filter(n => typeof n === 'string' && n.toLowerCase().indexOf(myPrefix) === 0);
-            for (const n of rows) {
-                try { await fetch(`${API_BASE}/clans/${encodeURIComponent(n)}`, { method: 'DELETE' }); } catch (e) { /* ignorar */ }
-            }
-        } catch (e) { /* ignorar */ }
-    };
-
     try {
-        const listRes = await fetch(`${API_BASE}/clans`);
-        if (!listRes.ok) throw new Error('No se pudo leer la lista (' + listRes.status + ')');
-        const oldRows = (await listRes.json()).map(c => c.name).filter(isLiveClanName);
-
-        const enc = b64urlEncode(JSON.stringify(data));
-        const chunks = enc.match(new RegExp('.{1,' + LIVE_CHUNK + '}', 'g')) || [];
-
-        for (let i = 0; i < chunks.length; i++) {
-            const name = `${LIVE_PREFIX}${ver}_${i}_${chunks.length}_${chunks[i]}`;
-            const res = await fetch(`${API_BASE}/clans`, {
-                method: 'POST',
+        const res = data.on
+            ? await fetch(`${API_BASE}/live`, {
+                method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name })
-            });
-            if (!res.ok) {
-                await cleanupVersion();
-                showToast(`El servidor no aceptó guardar la transmisión (error ${res.status}).`, 'error');
-                return false;
-            }
-        }
-
-        // Verifica que quedó guardado tal cual
-        const checkRes = await fetch(`${API_BASE}/clans`);
-        const check = checkRes.ok ? await checkRes.json() : [];
-        const saved = parseLiveFromClans(check);
-        if (!saved || saved.ts !== data.ts || saved.url !== data.url || saved.name !== data.name) {
-            await cleanupVersion();
-            showToast('El servidor no guardó bien los datos de la transmisión. Intenta de nuevo.', 'error');
+                body: JSON.stringify({ name: data.name, title: data.title, url: data.url, avatar: data.avatar })
+            })
+            : await fetch(`${API_BASE}/live`, { method: 'DELETE' });
+        const body = await res.json().catch(() => null);
+        if (!res.ok) {
+            showToast((body && body.error) || `El servidor no aceptó guardar la transmisión (error ${res.status}).`, 'error');
             return false;
         }
-
-        applyLiveFromClans(check);
-        for (const n of oldRows) { // borra las versiones anteriores
-            try { await fetch(`${API_BASE}/clans/${encodeURIComponent(n)}`, { method: 'DELETE' }); } catch (e) { /* ignorar */ }
-        }
+        applyLive(body);
         return true;
     } catch (err) {
         console.error('Error guardando la transmisión:', err);
-        await cleanupVersion();
         showToast('No se pudo conectar con el servidor para guardar la transmisión.', 'error');
         return false;
     }
@@ -4022,10 +4113,10 @@ function renderEventHistory() {
                     ${evt.type === 'DIRECT' ? `<span class="text-xs px-3 py-1 rounded-full bg-amber-950 text-amber-300 border border-amber-800/60">Play Off Directo${evt.hasLower ? ' · Lower Bracket' : ''}</span>` : ''}
                     ${evt.type === 'SCORE' ? `<span class="text-xs px-3 py-1 rounded-full bg-amber-950 text-amber-300 border border-amber-800/60">Formato por Puntaje${evt.mode === 'BEATUP' ? ' · Beat Up' : ''} · ${(evt.scoreRounds || []).length} rondas</span>` : ''}
                 </div>
-                <button onclick="deleteHistoryEvent(${idx})" class="px-3 py-1.5 bg-red-950/60 hover:bg-red-900/80 text-red-400 border border-red-800/60 rounded-xl text-xs font-semibold transition-all flex items-center space-x-1">
+                ${isPrivilegedUser() ? `<button onclick="deleteHistoryEvent(${idx})" class="px-3 py-1.5 bg-red-950/60 hover:bg-red-900/80 text-red-400 border border-red-800/60 rounded-xl text-xs font-semibold transition-all flex items-center space-x-1">
                     <i class="ph-bold ph-trash"></i>
                     <span>Eliminar Registro</span>
-                </button>
+                </button>` : ''}
             </div>
 
             ${evt.type === 'SCORE' ? scoreHistoryHTML(evt) : (evt.type === 'DIRECT' ? `
@@ -4171,6 +4262,7 @@ async function handleLogin(e) {
 }
 
 function handleLogout() {
+    if (typeof lockUsersPanel === 'function' && usersPanelKey) lockUsersPanel();
     state.currentUser = null;
     saveState();
     alert("Has cerrado sesión.");
@@ -5675,38 +5767,8 @@ document.addEventListener('DOMContentLoaded', () => {
     navigateTo('view-home');
     startCarouselTimer();
 
-    // Mantiene al día la transmisión en vivo (punto rojo del botón y vista "En vivo")
-    let liveTick = 0;
-    setInterval(() => {
-        if (document.hidden) return;
-        liveTick++;
-        const lv = document.getElementById('view-live');
-        const onLive = lv && !lv.classList.contains('hidden');
-        if (onLive || liveTick % 3 === 0) refreshLiveOnly();
-    }, 10000);
-
-    // Refresca el rol de la sesión: si el admin te nombra moderador con la página abierta, se activa solo
-    setInterval(() => {
-        if (state.currentUser && state.currentUser.id && !document.hidden) fetchUsers();
-    }, 20000);
-
-    // Sincroniza con el servidor cada 5 s: si el admin elimina o cambia el torneo,
-    // todos (usuarios, moderadores) lo ven actualizado sin recargar
-    setInterval(async () => {
-        const evView = document.getElementById('view-events');
-        const adminView = document.getElementById('view-tournaments'); // monitor del torneo (Control de Torneos)
-        const onEvents = evView && !evView.classList.contains('hidden');
-        const onAdmin = adminView && !adminView.classList.contains('hidden');
-        const homeView = document.getElementById('view-home');
-        const onHome = homeView && !homeView.classList.contains('hidden');
-        if (!onEvents && !onAdmin && !onHome) return;
-
-        const before = JSON.stringify(state.activeEvent);
-        await fetchActiveEventFromDB();
-        if (JSON.stringify(state.activeEvent) === before) return; // sin cambios: no se redibuja
-
-        if (onEvents) renderUserEventsView(true);
-        if (onAdmin) { renderTournamentAdmin(); syncTournamentSetupUI(); }
-        if (onHome) renderHomeStats();
-    }, 5000);
+    // TIEMPO REAL: cada 4 s se pregunta al servidor si algo cambió (/api/sync).
+    // Si cambió (torneo, tiers, puntos, etiquetas, historial, en vivo, familias...), se recarga
+    // todo y se actualiza la vista abierta. Cada 60 s se recarga igual por seguridad.
+    startRealtimeSync();
 });

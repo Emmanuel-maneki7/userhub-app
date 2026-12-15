@@ -75,6 +75,17 @@ model EventHistory {
   finishedAt DateTime @default(now())
 }
 
+// Transmisión en vivo (una sola fila, id = 1)
+model LiveStream {
+  id        Int      @id @default(1)
+  on        Boolean  @default(false)
+  name      String   @default("")
+  title     String   @default("")
+  url       String   @default("")
+  avatar    String   @default("")
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
 model Event {
   id        Int      @id @default(autoincrement())
   data      String   @db.Text
