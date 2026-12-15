@@ -66,6 +66,15 @@ model Clan {
   createdAt DateTime @default(now())
 }
 
+// Torneos finalizados: el historial que ven todos los admins/moderadores
+model EventHistory {
+  id         Int      @id @default(autoincrement())
+  eventId    String   @unique
+  title      String
+  data       String   @db.Text
+  finishedAt DateTime @default(now())
+}
+
 model Event {
   id        Int      @id @default(autoincrement())
   data      String   @db.Text

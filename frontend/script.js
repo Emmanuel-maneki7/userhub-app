@@ -252,20 +252,20 @@ function resetPasswordToggles() {
 const API_BASE = window.UH_API_BASE || 'https://userhub-app.onrender.com/api';
 const API_URL = `${API_BASE}/users`;
 
+const MOD_TAG = { id: 'tag-mod', name: 'MODERADOR', color: '#2563eb' };
+const tagKey = (dbId) => `tag-db-${dbId}`;
+
 let state = {
     currentUser: JSON.parse(localStorage.getItem('uh_current_user')) || null,
     tabs: [],
     tiers: [],
-    tags: [
-        { id: 'tag-vip', name: 'VIP', color: '#c92a52' },
-        { id: 'tag-pro', name: 'PRO', color: '#800020' },
-        { id: 'tag-mod', name: 'MODERADOR', color: '#2563eb' }
-    ],
+    // Las etiquetas vienen del servidor; MODERADOR es automática (depende del rol de la cuenta)
+    tags: [MOD_TAG],
     clans: JSON.parse(localStorage.getItem('uh_clans')) || ['Sin Familia / Ninguno', 'TalentYouth', 'Audition Kings'],
-    assignments: JSON.parse(localStorage.getItem('uh_assignments')) || {},
+    assignments: {},   // se arma con las etiquetas que devuelve el servidor para cada usuario
     users: [],
     activeEvent: JSON.parse(localStorage.getItem('uh_active_event')) || null,
-    eventHistory: JSON.parse(localStorage.getItem('uh_event_history')) || []
+    eventHistory: []   // historial compartido: viene del servidor
 };
 
 let activeTabId = null;
@@ -460,8 +460,6 @@ async function fetchActiveEventFromDB() {
 function saveState() {
     try {
         localStorage.setItem('uh_clans', JSON.stringify(state.clans));
-        localStorage.setItem('uh_assignments', JSON.stringify(state.assignments));
-        localStorage.setItem('uh_event_history', JSON.stringify(state.eventHistory));
 
         if (state.currentUser) {
             localStorage.setItem('uh_current_user', JSON.stringify(state.currentUser));
@@ -479,11 +477,26 @@ function saveState() {
 
 async function fetchGlobalConfig() {
     try {
-        const [clansRes, tiersRes, tabsRes] = await Promise.all([
+        const [clansRes, tiersRes, tabsRes, tagsRes, historyRes] = await Promise.all([
             fetch(`${API_BASE}/clans`),
             fetch(`${API_BASE}/tiers`),
-            fetch(`${API_BASE}/tabs`)
+            fetch(`${API_BASE}/tabs`),
+            fetch(`${API_BASE}/tags`),
+            fetch(`${API_BASE}/events/history`)
         ]);
+
+        if (tagsRes.ok) {
+            const dbTags = await tagsRes.json();
+            state.tags = [
+                ...dbTags.map(t => ({ id: tagKey(t.id), dbId: t.id, name: t.name, color: t.color })),
+                MOD_TAG
+            ];
+        }
+
+        if (historyRes.ok) {
+            const list = await historyRes.json();
+            if (Array.isArray(list)) state.eventHistory = list;
+        }
 
         if (clansRes.ok) {
             const dbClans = await clansRes.json();
@@ -561,7 +574,7 @@ function navigateTo(viewId) {
         syncTournamentSetupUI();
     });
     if (viewId === 'view-events') renderUserEventsView();
-    if (viewId === 'view-event-history') renderEventHistory();
+    if (viewId === 'view-event-history') { renderEventHistory(); fetchUsers().then(() => renderEventHistory()); }
     if (viewId === 'view-profile-card') { renderProfileCard(); fetchUsers().then(() => renderProfileCard()); }
     if (viewId === 'view-profile-edit') fillProfileEditForm();
 }
@@ -646,6 +659,81 @@ function renderNavActions() {
     }
 }
 
+// ===== MIGRACIÓN: datos que antes solo vivían en este navegador =====
+// El historial de torneos y las etiquetas VIP/PRO asignadas se suben al servidor una sola vez
+// (solo admin/moderador). Después se borran del navegador.
+let legacyMigrationDone = false; // una sola vez por carga de página (evita reintentos en bucle)
+async function migrateLegacyLocalData() {
+    if (legacyMigrationDone || !state.currentUser) return;
+    if (!isPrivilegedUser()) {
+        localStorage.removeItem('uh_assignments'); // en cuentas normales era solo una copia sin uso
+        return;
+    }
+    legacyMigrationDone = true;
+    let legacyHistory = null, legacyAssign = null;
+    try {
+        legacyHistory = JSON.parse(localStorage.getItem('uh_event_history'));
+        legacyAssign = JSON.parse(localStorage.getItem('uh_assignments'));
+    } catch (e) { /* datos dañados: se ignoran */ }
+    const hasHistory = Array.isArray(legacyHistory) && legacyHistory.length > 0;
+    const hasAssign = legacyAssign && typeof legacyAssign === 'object' && Object.keys(legacyAssign).length > 0;
+    if (!hasHistory && !hasAssign) {
+        localStorage.removeItem('uh_event_history');
+        localStorage.removeItem('uh_assignments');
+        return;
+    }
+
+    let uploaded = 0;
+    try {
+        if (hasHistory) {
+            const onServer = new Set(state.eventHistory.map(e => e.id));
+            let allOk = true;
+            // Del más antiguo al más reciente, para conservar el orden
+            for (const evt of legacyHistory.slice().reverse()) {
+                if (!evt || !evt.title || (evt.id && onServer.has(evt.id))) continue;
+                const { historyStates, ...payload } = evt;
+                const res = await fetch(`${API_BASE}/events/history`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (res.ok) uploaded++; else allOk = false;
+            }
+            if (allOk) localStorage.removeItem('uh_event_history');
+        }
+
+        if (hasAssign) {
+            const byName = {};
+            state.tags.forEach(t => { if (t.dbId) byName[t.name.toUpperCase()] = t.dbId; });
+            const legacyToDb = { 'tag-vip': byName.VIP, 'tag-pro': byName.PRO };
+            let allOk = true;
+            for (const [username, a] of Object.entries(legacyAssign)) {
+                const user = state.users.find(u => (u.nickname || u.name) === username);
+                if (!user || (user.tags && user.tags.length > 0)) continue; // el servidor manda si ya tiene etiquetas
+                const ids = (a && Array.isArray(a.tagIds) ? a.tagIds : []).map(id => legacyToDb[id]).filter(Boolean);
+                if (ids.length === 0) continue;
+                const res = await fetch(`${API_BASE}/users/${user.id}/tags`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ tagIds: ids })
+                });
+                if (!res.ok) allOk = false;
+            }
+            if (allOk) localStorage.removeItem('uh_assignments');
+        }
+    } catch (e) {
+        console.error('No se pudieron subir los datos locales antiguos:', e);
+    }
+
+    if (uploaded > 0) showToast(`Se subieron ${uploaded} torneo(s) de tu historial local al servidor.`, 'success');
+    if (uploaded > 0 || hasAssign) {
+        await fetchUsers();
+        if (typeof renderEventHistory === 'function' && currentViewId() === 'view-event-history') renderEventHistory();
+        if (currentViewId() === 'view-admin') renderAdminPanel();
+        renderPublicTiers();
+    }
+}
+
 async function fetchUsers() {
     try {
         await fetchGlobalConfig();
@@ -655,23 +743,20 @@ async function fetchUsers() {
         state.users = users;
         syncSessionWithServer(users);
 
+        // Etiquetas de cada usuario según el servidor.
+        // La etiqueta MODERADOR depende del rol real que guarda el servidor (no se puede poner "a mano")
+        const assignments = {};
         users.forEach(u => {
             const username = u.nickname || u.name;
             if (!username) return;
-            if (!state.assignments[username]) {
-                state.assignments[username] = { tagIds: [] };
-            }
-            // La etiqueta MODERADOR depende del rol real que guarda el servidor (no se puede poner "a mano")
-            const ids = state.assignments[username].tagIds;
-            const hasModTag = ids.includes('tag-mod');
-            if (normalizeRole(u.role) === 'MODERATOR') {
-                if (!hasModTag) ids.push('tag-mod');
-            } else if (hasModTag) {
-                state.assignments[username].tagIds = ids.filter(id => id !== 'tag-mod');
-            }
+            const tagIds = (u.tags || []).map(t => tagKey(t.id));
+            if (normalizeRole(u.role) === 'MODERATOR') tagIds.push('tag-mod');
+            assignments[username] = { tagIds };
         });
+        state.assignments = assignments;
 
         populateRegisteredUsersSelect();
+        migrateLegacyLocalData();
         return users;
     } catch (error) {
         console.error('Error al conectar con el servidor:', error);
@@ -901,8 +986,18 @@ async function deleteHistoryEvent(index) {
     const confirmacion = await confirmDialog(`¿Estás seguro de eliminar el torneo "${evt.title}" del historial?`, { danger: true, confirmText: 'Eliminar' });
     if (!confirmacion) return;
 
-    state.eventHistory.splice(index, 1);
-    saveState();
+    if (evt.id) {
+        try {
+            const res = await fetch(`${API_BASE}/events/history/${encodeURIComponent(evt.id)}`, { method: 'DELETE' });
+            if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
+        } catch (err) {
+            console.error("Error al eliminar del historial:", err);
+            alert("No se pudo eliminar el torneo del historial del servidor.");
+            return;
+        }
+    }
+
+    state.eventHistory = state.eventHistory.filter(e => e !== evt);
     renderEventHistory();
     alert("Torneo eliminado del historial.");
 }
@@ -1205,14 +1300,29 @@ async function finishAndSaveEvent() {
     if (!await confirmDialog("¿Deseas finalizar y guardar este torneo en el Historial de Eventos?", { confirmText: 'Finalizar y guardar' })) return;
     if (!state.activeEvent) return;
 
-    markEventRemovedLocally();
-    state.activeEvent.status = 'FINISHED';
-
-    // Se guarda sin el historial de "Retroceder" para no llenar el localStorage
+    // Se guarda sin el historial de "Retroceder"
     const copy = JSON.parse(JSON.stringify(state.activeEvent));
     delete copy.historyStates;
-    state.eventHistory.unshift(copy);
+    copy.status = 'FINISHED';
+    copy.finishedAt = new Date().toISOString();
 
+    // Primero se guarda en el historial del servidor; si falla, el torneo sigue activo y no se pierde nada
+    try {
+        const res = await fetch(`${API_BASE}/events/history`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(copy)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const saved = await res.json().catch(() => copy);
+        state.eventHistory = [saved, ...state.eventHistory.filter(e => e.id !== saved.id)];
+    } catch (err) {
+        console.error("No se pudo guardar en el historial:", err);
+        alert("⚠️ No se pudo guardar el torneo en el historial del servidor. El torneo sigue activo: inténtalo de nuevo.");
+        return;
+    }
+
+    markEventRemovedLocally();
     fetch(`${API_BASE}/events/active`, { method: 'DELETE' })
         .then(res => { if (!res.ok) console.error("El servidor no pudo borrar el evento. Estado HTTP:", res.status); })
         .catch(err => console.error(err));
@@ -4639,7 +4749,7 @@ function renderAdminTiersList() {
     }).join('');
 }
 
-function handleCreateTag(e) {
+async function handleCreateTag(e) {
     e.preventDefault();
     const nameInput = document.getElementById('tag-name');
     const colorInput = document.getElementById('tag-color');
@@ -4649,18 +4759,50 @@ function handleCreateTag(e) {
 
     if (!name) return;
 
-    state.tags.push({ id: 'tag-' + Date.now(), name, color });
-    saveState();
+    try {
+        const res = await fetch(`${API_BASE}/tags`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, color })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            alert(data.error || `No se pudo crear la etiqueta (error ${res.status}).`);
+            return;
+        }
+    } catch (err) {
+        alert("No se pudo conectar con el servidor.");
+        return;
+    }
 
     nameInput.value = '';
+    await fetchUsers();
     renderAdminPanel();
     alert(`Etiqueta "${name}" creada.`);
 }
 
-function deleteTag(tagId) {
-    state.tags = state.tags.filter(t => t.id !== tagId);
-    saveState();
+async function deleteTag(tagId) {
+    if (tagId === 'tag-mod') {
+        alert("La etiqueta MODERADOR es automática: depende del rol de la cuenta.");
+        return;
+    }
+    const tag = state.tags.find(t => t.id === tagId);
+    if (!tag || !tag.dbId) return;
+    if (!await confirmDialog(`¿Eliminar la etiqueta "${tag.name}"? Se quitará de todos los usuarios.`, { danger: true, confirmText: 'Eliminar' })) return;
+
+    try {
+        const res = await fetch(`${API_BASE}/tags/${tag.dbId}`, { method: 'DELETE' });
+        if (!res.ok) {
+            alert(`No se pudo eliminar la etiqueta (error ${res.status}).`);
+            return;
+        }
+    } catch (err) {
+        alert("No se pudo conectar con el servidor.");
+        return;
+    }
+    await fetchUsers();
     renderAdminPanel();
+    renderPublicTiers();
 }
 
 function renderAdminTagsList() {
@@ -4877,7 +5019,7 @@ function renderAdminUserTable() {
     }).join('');
 }
 
-function toggleUserTag(username, tagId) {
+async function toggleUserTag(username, tagId) {
     if (tagId === 'tag-mod') {
         const target = state.users.find(u => (u.nickname || u.name) === username);
         if (target) {
@@ -4886,19 +5028,34 @@ function toggleUserTag(username, tagId) {
         }
         return;
     }
+    const target = state.users.find(u => (u.nickname || u.name) === username);
+    if (!target) return;
     if (!state.assignments[username]) {
         state.assignments[username] = { tagIds: [] };
     }
     const tagIds = state.assignments[username].tagIds;
     const index = tagIds.indexOf(tagId);
+    if (index > -1) tagIds.splice(index, 1);
+    else tagIds.push(tagId);
 
-    if (index > -1) {
-        tagIds.splice(index, 1);
-    } else {
-        tagIds.push(tagId);
+    // Se muestra al instante y se guarda en el servidor
+    renderAdminUserTable();
+    renderPublicTiers();
+
+    const dbIds = tagIds
+        .map(id => (state.tags.find(t => t.id === id) || {}).dbId)
+        .filter(Boolean);
+    try {
+        const res = await fetch(`${API_BASE}/users/${target.id}/tags`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ tagIds: dbIds })
+        });
+        if (!res.ok) showToast(`No se pudo guardar la etiqueta (error ${res.status}).`, 'error');
+    } catch (err) {
+        showToast('No se pudo conectar con el servidor para guardar la etiqueta.', 'error');
     }
-
-    saveState();
+    await fetchUsers();
     renderAdminUserTable();
     renderPublicTiers();
 }

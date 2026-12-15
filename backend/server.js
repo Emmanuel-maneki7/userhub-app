@@ -32,6 +32,7 @@ const TOKEN_TTL = '7d';
 const BCRYPT_ROUNDS = 10;
 const DEFAULT_AVATAR = 'https://i.imgur.com/6VBx3io.png';
 const PRIVILEGED = ['ADMIN', 'MODERATOR'];
+const DEFAULT_TAGS = [{ name: 'VIP', color: '#c92a52' }, { name: 'PRO', color: '#800020' }];
 
 app.set('trust proxy', 1); // Render está detrás de un proxy: así se ve la IP real
 app.disable('x-powered-by');
@@ -86,6 +87,16 @@ function normalizeRole(r) {
 function cleanText(value, max) {
   if (typeof value !== 'string') return undefined;
   return value.trim().slice(0, max);
+}
+
+function isHexColor(c) {
+  return typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+}
+
+// El historial guarda el torneo tal cual, sin el "Retroceder" (es local y pesado)
+function historyPayload(evt) {
+  const { historyStates, ...rest } = evt || {};
+  return rest;
 }
 
 function isValidAvatar(url) {
@@ -227,6 +238,34 @@ app.get('/api/tiers', async (req, res) => {
   } catch (error) {
     console.error("Error al obtener tiers:", error);
     res.status(500).json({ error: "Error al obtener tiers" });
+  }
+});
+
+// GET: Etiquetas
+app.get('/api/tags', async (req, res) => {
+  try {
+    const tags = await prisma.tag.findMany({ orderBy: { id: 'asc' } });
+    res.json(tags);
+  } catch (error) {
+    console.error("Error al obtener etiquetas:", error);
+    res.status(500).json({ error: "Error al obtener etiquetas" });
+  }
+});
+
+// GET: Historial de torneos finalizados (más reciente primero)
+app.get('/api/events/history', async (req, res) => {
+  try {
+    const rows = await prisma.eventHistory.findMany({ orderBy: { finishedAt: 'desc' } });
+    const list = [];
+    for (const row of rows) {
+      try {
+        list.push({ ...JSON.parse(row.data), id: row.eventId, finishedAt: row.finishedAt });
+      } catch (e) { /* fila dañada: se omite */ }
+    }
+    res.json(list);
+  } catch (error) {
+    console.error("Error al obtener historial:", error);
+    res.status(500).json({ error: "Error al obtener el historial" });
   }
 });
 
@@ -588,6 +627,87 @@ app.put('/api/users/:id/role', ...staff, async (req, res) => {
   }
 });
 
+// --- ETIQUETAS ---
+
+// POST: Crear Etiqueta
+app.post('/api/tags', ...staff, async (req, res) => {
+  const name = cleanText(req.body?.name, 30);
+  const color = isHexColor(req.body?.color) ? req.body.color : '#eab308';
+  if (!name) return res.status(400).json({ error: "El nombre de la etiqueta es obligatorio" });
+  if (['moderador', 'moderator'].includes(name.toLowerCase())) {
+    return res.status(400).json({ error: "MODERADOR es automática: depende del rol de la cuenta" });
+  }
+  try {
+    const tag = await prisma.tag.create({ data: { name, color } });
+    res.status(201).json(tag);
+  } catch (error) {
+    res.status(400).json({ error: "La etiqueta ya existe o no se pudo crear" });
+  }
+});
+
+// DELETE: Eliminar Etiqueta (se quita de todos los usuarios)
+app.delete('/api/tags/:id', ...staff, async (req, res) => {
+  try {
+    await prisma.tag.delete({ where: { id: Number(req.params.id) } });
+    res.json({ message: "Etiqueta eliminada" });
+  } catch (error) {
+    res.status(400).json({ error: "No se pudo eliminar la etiqueta" });
+  }
+});
+
+// PUT: Definir las etiquetas de un usuario
+app.put('/api/users/:id/tags', ...staff, async (req, res) => {
+  const ids = Array.isArray(req.body?.tagIds) ? req.body.tagIds.map(Number).filter(n => Number.isInteger(n) && n > 0) : null;
+  if (!ids) return res.status(400).json({ error: "Se esperaba una lista tagIds" });
+  try {
+    const user = await prisma.user.update({
+      where: { id: Number(req.params.id) },
+      data: { tags: { set: [...new Set(ids)].map(id => ({ id })) } },
+      include: userInclude
+    });
+    res.json(publicUser(user));
+  } catch (error) {
+    console.error("Error al asignar etiquetas:", error);
+    res.status(400).json({ error: "No se pudieron guardar las etiquetas" });
+  }
+});
+
+// --- HISTORIAL DE TORNEOS ---
+
+// POST: Guardar un torneo finalizado en el historial (si ya existe, se actualiza)
+app.post('/api/events/history', ...staff, async (req, res) => {
+  const evt = req.body;
+  if (!evt || typeof evt !== 'object' || !evt.title) {
+    return res.status(400).json({ error: "Torneo inválido" });
+  }
+  const payload = historyPayload(evt);
+  const eventId = cleanText(String(evt.id || ''), 100) || `evt-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+  const title = cleanText(String(evt.title), 200) || 'Torneo';
+  const finishedAt = evt.finishedAt && !isNaN(Date.parse(evt.finishedAt)) ? new Date(evt.finishedAt) : undefined;
+
+  try {
+    const row = await prisma.eventHistory.upsert({
+      where: { eventId },
+      update: { title, data: JSON.stringify({ ...payload, id: eventId }) },
+      create: { eventId, title, data: JSON.stringify({ ...payload, id: eventId }), ...(finishedAt && { finishedAt }) }
+    });
+    res.status(201).json({ ...JSON.parse(row.data), finishedAt: row.finishedAt });
+  } catch (error) {
+    console.error("Error al guardar en historial:", error);
+    res.status(400).json({ error: "No se pudo guardar el torneo en el historial" });
+  }
+});
+
+// DELETE: Quitar un torneo del historial
+app.delete('/api/events/history/:eventId', ...staff, async (req, res) => {
+  try {
+    await prisma.eventHistory.delete({ where: { eventId: req.params.eventId } });
+    res.json({ message: "Torneo eliminado del historial" });
+  } catch (error) {
+    res.status(400).json({ error: "No se pudo eliminar el torneo del historial" });
+  }
+});
+
 // --- EVENTOS Y TORNEOS EN VIVO ---
 
 // POST: Guardar/Actualizar el torneo activo
@@ -646,10 +766,65 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Error interno del servidor' });
 });
 
+// =====================================================================
+//  PREPARACIÓN DE LA BASE DE DATOS
+//  Crea las tablas nuevas si aún no existen (no toca las que ya hay ni sus datos)
+// =====================================================================
+async function ensureDatabase() {
+  const statements = [
+    `CREATE TABLE IF NOT EXISTS "EventHistory" (
+      "id" SERIAL NOT NULL,
+      "eventId" TEXT NOT NULL,
+      "title" TEXT NOT NULL,
+      "data" TEXT NOT NULL,
+      "finishedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "EventHistory_pkey" PRIMARY KEY ("id"))`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "EventHistory_eventId_key" ON "EventHistory"("eventId")`,
+    `CREATE TABLE IF NOT EXISTS "Tag" (
+      "id" SERIAL NOT NULL,
+      "name" TEXT NOT NULL,
+      "color" TEXT NOT NULL DEFAULT '#eab308',
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "Tag_pkey" PRIMARY KEY ("id"))`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "Tag_name_key" ON "Tag"("name")`,
+    `CREATE TABLE IF NOT EXISTS "_TagToUser" ("A" INTEGER NOT NULL, "B" INTEGER NOT NULL)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "_TagToUser_AB_unique" ON "_TagToUser"("A", "B")`,
+    `CREATE INDEX IF NOT EXISTS "_TagToUser_B_index" ON "_TagToUser"("B")`,
+    `DO $$ BEGIN
+       IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '_TagToUser_A_fkey') THEN
+         ALTER TABLE "_TagToUser" ADD CONSTRAINT "_TagToUser_A_fkey" FOREIGN KEY ("A") REFERENCES "Tag"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+       END IF;
+       IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '_TagToUser_B_fkey') THEN
+         ALTER TABLE "_TagToUser" ADD CONSTRAINT "_TagToUser_B_fkey" FOREIGN KEY ("B") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+       END IF;
+     END $$`
+  ];
+  for (const sql of statements) {
+    try {
+      await prisma.$executeRawUnsafe(sql);
+    } catch (error) {
+      console.error('[base de datos] No se pudo preparar una tabla:', error.message);
+    }
+  }
+
+  // Etiquetas iniciales (las que antes venían fijas en la página)
+  try {
+    if ((await prisma.tag.count()) === 0) {
+      for (const t of DEFAULT_TAGS) await prisma.tag.create({ data: t });
+    }
+  } catch (error) {
+    console.error('[base de datos] No se pudieron crear las etiquetas iniciales:', error.message);
+  }
+}
+
 if (require.main === module) {
-  app.listen(PORT, () => {
-    console.log(`Servidor escuchando en el puerto ${PORT}`);
+  ensureDatabase().finally(() => {
+    app.listen(PORT, () => {
+      console.log(`Servidor escuchando en el puerto ${PORT}`);
+    });
   });
 }
+
+app.ensureDatabase = ensureDatabase;
 
 module.exports = app;
