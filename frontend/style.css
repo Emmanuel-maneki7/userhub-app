@@ -1,31 +1,37 @@
 /* ==========================================================================
-   AUDITION WORLD CLASS LATAM — DISEÑO "MINIMAL OSCURO"
-   Superficies planas, bordes de 1px, una sola fuente (Inter) y un único
-   color de acento. Los colores de Tailwind "wine-*" están redefinidos en
+   AUDITION WORLD CLASS LATAM — DISEÑO "ESPORTS PREMIUM"
+   Fondo azul noche, dorado para destacar (puntos, campeones, botones
+   principales), carmesí de la marca para acciones y en vivo, y títulos en
+   Barlow Condensed. La capa final de este archivo ("CAPA ESPORTS PREMIUM")
+   le da la personalidad; lo anterior es la base. Los colores de Tailwind "wine-*" están redefinidos en
    index.html, así que todo el HTML que genera script.js usa esta paleta.
    ========================================================================== */
 :root {
-    --bg: #09090b;
-    --surface: #111113;
-    --surface-2: #18181b;
-    --surface-3: #1f1f23;
-    --input: #0c0c0e;
-    --border: #232326;
-    --border-strong: #2e2e33;
-    --text: #fafafa;
-    --text-2: #d4d4d8;
-    --muted: #a1a1aa;
-    --subtle: #71717a;
-    --accent: #e2466a;
-    --accent-strong: #c02e50;
-    --accent-soft: rgba(226, 70, 106, 0.12);
-    --gold: #fbbf24;
+    --bg: #0a0b10;
+    --surface: #12141c;
+    --surface-2: #181b25;
+    --surface-3: #20242f;
+    --input: #0d0f15;
+    --border: #232736;
+    --border-strong: #31364a;
+    --text: #f5f6fa;
+    --text-2: #d6d9e3;
+    --muted: #9aa1b5;
+    --subtle: #6b7186;
+    --accent: #f0335c;
+    --accent-strong: #c81d42;
+    --accent-soft: rgba(240, 51, 92, 0.12);
+    --gold: #f5b942;
+    --gold-2: #ffd77a;
+    --gold-soft: rgba(245, 185, 66, 0.1);
+    --gold-grad: linear-gradient(135deg, #ffe39a 0%, #f5b942 45%, #c98a1c 100%);
     --success: #34d399;
     --danger: #f87171;
     --radius-sm: 8px;
-    --radius: 10px;
-    --radius-lg: 14px;
+    --radius: 12px;
+    --radius-lg: 16px;
     --ease: cubic-bezier(0.2, 0, 0, 1);
+    --display: 'Barlow Condensed', 'Inter', system-ui, sans-serif;
 }
 
 /* ==========================================================================
@@ -1763,4 +1769,328 @@ button.bg-wine-700:hover, button.bg-amber-600:hover, button.bg-green-700:hover {
     .live-name { font-size: 1.3rem; }
     .live-btn-primary, .live-btn-secondary { flex: 1 1 100%; }
     .live-overlay-hint { font-size: 0.72rem; padding: 0.4rem 0.8rem; }
+}
+
+
+/* ==========================================================================
+   28. CAPA ESPORTS PREMIUM
+   ========================================================================== */
+/* Fondo con brillos suaves de color (fijos, no se mueven al hacer scroll) */
+body {
+    background:
+        radial-gradient(900px 500px at 85% -10%, rgba(240, 51, 92, 0.10), transparent 60%),
+        radial-gradient(800px 500px at 0% 0%, rgba(245, 185, 66, 0.07), transparent 60%),
+        radial-gradient(1000px 600px at 50% 110%, rgba(88, 101, 242, 0.06), transparent 60%),
+        var(--bg);
+    background-attachment: fixed;
+}
+
+/* Tipografía de títulos */
+h1, h2, h3, .font-display {
+    font-family: var(--display);
+    letter-spacing: 0.01em;
+}
+.view-section h3.text-lg,
+.view-section h3.text-xl {
+    font-size: 1.3rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+th {
+    font-family: var(--display);
+    font-size: 0.82rem !important;
+    letter-spacing: 0.08em;
+    color: var(--muted) !important;
+}
+
+.gold-text {
+    background: var(--gold-grad);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+:focus-visible { outline-color: var(--gold); }
+input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):focus,
+select:focus,
+textarea:focus {
+    box-shadow: 0 0 0 3px rgba(245, 185, 66, 0.18);
+    border-color: rgba(245, 185, 66, 0.55) !important;
+}
+input[type="checkbox"] { accent-color: var(--gold); }
+
+/* Botones principales: dorado */
+.btn-primary,
+.nav-cta,
+.modal-ok,
+.score-round-tab.active {
+    background: var(--gold-grad);
+    color: #1a1204;
+    border-color: transparent;
+    font-weight: 700;
+}
+.btn-primary:hover,
+.nav-cta:hover,
+.modal-ok:hover { background: var(--gold-grad); filter: brightness(1.08); }
+.btn {
+    height: 3rem;
+    padding: 0 1.4rem;
+    font-family: var(--display);
+    font-size: 1.05rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+.btn-ghost { background: rgba(255, 255, 255, 0.02); }
+.btn-ghost:hover { border-color: rgba(245, 185, 66, 0.5); color: var(--gold-2); background: var(--gold-soft); }
+
+/* Botones carmesí del JS: un poco más de vida */
+button.bg-wine-700 {
+    background-image: linear-gradient(180deg, #e0264f, #b5183a);
+    box-shadow: 0 4px 14px rgba(200, 29, 66, 0.25);
+}
+
+/* Barra superior */
+.site-header {
+    background: rgba(10, 11, 16, 0.82);
+    border-bottom: 1px solid transparent;
+    border-image: linear-gradient(90deg, transparent, rgba(245, 185, 66, 0.35), rgba(240, 51, 92, 0.35), transparent) 1;
+}
+.brand-logo { border-color: rgba(245, 185, 66, 0.45); }
+.brand-name {
+    font-family: var(--display);
+    font-size: 1.25rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.brand-sub { color: var(--gold); opacity: 0.75; letter-spacing: 0.04em; }
+.nav-link.active {
+    color: var(--gold-2);
+    background: var(--gold-soft);
+    box-shadow: inset 0 -2px 0 var(--gold);
+}
+.nav-link:hover { color: var(--text); }
+.nav-user .role-chip.role-admin { box-shadow: 0 0 10px rgba(245, 185, 66, 0.25); }
+@media (max-width: 639px) {
+    #nav-actions { background: rgba(10, 11, 16, 0.97); }
+    #nav-actions .nav-cta { background: transparent; color: var(--gold-2); }
+    #nav-actions .nav-cta i { color: var(--gold); }
+    #nav-actions .nav-link.active { box-shadow: inset 0 2px 0 var(--gold); }
+}
+
+/* Portada */
+.hero { position: relative; padding-top: 2.5rem; }
+.hero::before {
+    content: "";
+    position: absolute;
+    inset: -3rem -2rem 0;
+    z-index: -1;
+    background-image:
+        linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    background-size: 44px 44px;
+    -webkit-mask-image: radial-gradient(ellipse at 50% 35%, #000 20%, transparent 70%);
+    mask-image: radial-gradient(ellipse at 50% 35%, #000 20%, transparent 70%);
+    pointer-events: none;
+}
+.eyebrow {
+    gap: 0.45rem;
+    padding: 0.35rem 0.85rem;
+    font-family: var(--display);
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--gold-2);
+    background: var(--gold-soft);
+    border-color: rgba(245, 185, 66, 0.35);
+}
+.eyebrow i { color: var(--gold); }
+.hero-title {
+    max-width: 16ch;
+    font-size: clamp(3rem, 8.5vw, 6rem);
+    font-weight: 800;
+    line-height: 0.92;
+    letter-spacing: 0.005em;
+    text-transform: uppercase;
+}
+.hero-sub { font-size: 1.1rem; }
+
+.hero-stats {
+    position: relative;
+    max-width: 40rem;
+    overflow: hidden;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent), var(--surface);
+}
+.hero-stats::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 2px;
+    background: var(--gold-grad);
+}
+.stat-num {
+    font-family: var(--display);
+    font-size: 2.6rem;
+    font-weight: 800;
+    letter-spacing: 0;
+    background: var(--gold-grad);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+.stat-label {
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.live-banner, .stream-banner { border-color: rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.06); }
+
+/* Títulos de sección y de cada vista */
+.section-title,
+.page-title {
+    font-family: var(--display);
+    font-size: 2.1rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+.section-head .section-title::after {
+    content: "";
+    display: block;
+    width: 48px;
+    height: 3px;
+    margin: 0.6rem auto 0;
+    border-radius: 3px;
+    background: var(--gold-grad);
+}
+.section-title { flex-direction: column; }
+.page-head { border-bottom-color: transparent; border-image: linear-gradient(90deg, rgba(245, 185, 66, 0.45), var(--border) 40%, transparent) 1; }
+.page-title i {
+    width: 2.5rem;
+    height: 2.5rem;
+    font-size: 1.25rem;
+    color: var(--gold) !important;
+    background: var(--gold-soft);
+    border-color: rgba(245, 185, 66, 0.35);
+}
+
+/* Tarjetas: brillo sutil arriba y borde dorado al pasar el mouse */
+.bg-wine-950\/60,
+.bg-wine-950\/80 {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.022), rgba(255, 255, 255, 0) 120px), var(--surface) !important;
+}
+.view-section .bg-wine-950\/60:hover { border-color: rgba(245, 185, 66, 0.28); }
+
+.how-card { background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent), var(--surface); overflow: hidden; }
+.how-card::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 2px;
+    background: var(--gold-grad);
+    opacity: 0;
+    transition: opacity 0.2s var(--ease);
+}
+.how-card:hover { border-color: rgba(245, 185, 66, 0.3); }
+.how-card:hover::before { opacity: 1; }
+.how-icon { color: var(--gold); background: var(--gold-soft); border-color: rgba(245, 185, 66, 0.3); }
+.how-num { font-family: var(--display); font-size: 1.6rem; font-weight: 800; color: rgba(245, 185, 66, 0.25); }
+.how-card h3 { font-size: 1.35rem; text-transform: uppercase; letter-spacing: 0.02em; }
+
+.hof-card {
+    position: relative;
+    background: radial-gradient(120% 80% at 50% 0%, rgba(245, 185, 66, 0.12), transparent 60%), var(--surface);
+    border-color: rgba(245, 185, 66, 0.25);
+}
+.hof-card:hover { border-color: rgba(245, 185, 66, 0.55); }
+.hof-avatar { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--gold), 0 0 24px rgba(245, 185, 66, 0.35); }
+.hof-name { font-family: var(--display); font-size: 1.35rem; font-weight: 800; text-transform: uppercase; }
+
+/* Tablas: filas con un poco más de aire y hover dorado */
+tbody tr:hover { background-color: rgba(245, 185, 66, 0.035); }
+
+/* Interruptores y pestañas activas */
+.view-toggle button.active,
+.seg-toggle button.active,
+.tourn-tab.active {
+    color: var(--gold-2);
+    background: var(--gold-soft);
+    box-shadow: inset 0 0 0 1px rgba(245, 185, 66, 0.35);
+}
+.tourn-tab, .seg-toggle button { font-family: var(--display); font-size: 1rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+
+/* Podio: oro, plata y bronce */
+.podium-card { background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent), var(--surface); }
+.podium-card.first {
+    border-color: rgba(245, 185, 66, 0.55);
+    background: radial-gradient(120% 70% at 50% 0%, rgba(245, 185, 66, 0.16), transparent 65%), var(--surface);
+    box-shadow: 0 10px 30px rgba(245, 185, 66, 0.1);
+}
+.podium-card.first .podium-avatar { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--gold), 0 0 28px rgba(245, 185, 66, 0.4); }
+.podium-name { font-family: var(--display); font-size: 1.2rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; }
+.podium-points { font-family: var(--display); font-size: 1.75rem; font-weight: 800; }
+.podium-card.first .podium-points {
+    background: var(--gold-grad);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+/* Tier list */
+.tierlist-label { font-family: var(--display); font-size: 1.8rem; font-weight: 800; background: linear-gradient(90deg, color-mix(in srgb, var(--tier-color, #f0335c) 22%, transparent), var(--surface-2)); }
+.tierlist-label small { font-family: 'Inter', sans-serif; }
+.tier-chip:hover { border-color: rgba(245, 185, 66, 0.4); }
+
+/* Carta de perfil: marco dorado */
+.collectible {
+    border: 1px solid transparent;
+    background:
+        linear-gradient(var(--surface), var(--surface)) padding-box,
+        linear-gradient(160deg, rgba(255, 227, 154, 0.8), rgba(245, 185, 66, 0.25) 35%, rgba(49, 54, 74, 0.6) 60%, rgba(240, 51, 92, 0.45)) border-box;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+.collectible-brand { color: var(--gold); }
+.collectible-name { font-family: var(--display); font-size: 2.3rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.02em; }
+.collectible-points span {
+    font-family: var(--display);
+    font-size: 3.4rem;
+    font-weight: 800;
+    background: var(--gold-grad);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+/* Brackets y salas */
+.direct-card, .score-room { border-color: var(--border-strong); }
+.direct-title { font-family: var(--display); font-size: 1rem; font-weight: 800; color: var(--gold-2); }
+.score-room-head { font-family: var(--display); font-size: 1.1rem; text-transform: uppercase; letter-spacing: 0.03em; }
+
+/* En vivo */
+.live-name { font-family: var(--display); font-size: 2.1rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.02em; }
+.live-wrap { background: radial-gradient(100% 60% at 50% 0%, rgba(239, 68, 68, 0.08), transparent 60%), var(--surface); }
+
+/* Modales y avisos */
+.modal-box h3 { font-family: var(--display); font-size: 1.45rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.02em; }
+.toast-item { background: rgba(24, 27, 37, 0.97); }
+
+/* Pie de página */
+.site-footer { border-top-color: transparent; border-image: linear-gradient(90deg, transparent, rgba(245, 185, 66, 0.3), transparent) 1; }
+.footer-brand { font-family: var(--display); font-size: 1.2rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
+.social-btn:hover { color: var(--gold-2); border-color: rgba(245, 185, 66, 0.45); background: var(--gold-soft); }
+
+@media (max-width: 639px) {
+    .hero-title { font-size: clamp(2.6rem, 13vw, 3.6rem); }
+    .section-title, .page-title { font-size: 1.65rem; }
+    .stat-num { font-size: 2rem; }
+    .btn { height: 2.8rem; font-size: 0.95rem; }
+    .collectible-name { font-size: 1.9rem; }
+    .live-name { font-size: 1.6rem; }
 }

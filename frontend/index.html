@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#09090b">
+    <meta name="theme-color" content="#0a0b10">
     <meta name="description" content="Ranking oficial, tablas de Tiers y torneos en vivo de Audition World Class LATAM.">
 
     <!-- PWA: instalable como app en el móvil -->
@@ -15,10 +15,10 @@
     <meta name="apple-mobile-web-app-title" content="AWC LATAM">
     <title>AUDITION WORLD CLASS LATAM - Ranking & Torneos</title>
 
-    <!-- Fuente: Inter (una sola familia para todo el sitio) -->
+    <!-- Fuentes: Inter (texto) + Barlow Condensed (títulos estilo esports) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
 
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -29,40 +29,40 @@
     <!-- Exportar la carta de perfil como imagen -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
     <script>
-        // Paleta "minimal oscuro": la escala "wine" ahora va de grises neutros (800-950 y 50-300)
-        // a un único color de acento (400-700). Así todo el JS existente usa el nuevo diseño.
+        // Paleta "esports premium": la escala "wine" va de neutros azulados (800-950 y 50-300)
+        // al carmesí de la marca (400-700). El dorado (amber) se usa para destacar.
         tailwind.config = {
             theme: {
                 extend: {
                     fontFamily: {
                         sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
-                        display: ['Inter', 'system-ui', 'sans-serif']
+                        display: ['Barlow Condensed', 'Inter', 'sans-serif']
                     },
                     colors: {
                         wine: {
-                            50: '#fafafa',
-                            100: '#f4f4f5',
-                            200: '#e4e4e7',
-                            300: '#c4c4cc',
-                            400: '#f07a93',
-                            500: '#e2466a',
-                            600: '#d63a5e',
-                            700: '#c02e50',
-                            800: '#2a2a2f',
-                            900: '#1f1f23',
-                            950: '#131316'
+                            50: '#f8f9fc',
+                            100: '#eef0f6',
+                            200: '#dde1ec',
+                            300: '#b8bfd2',
+                            400: '#ff5d7e',
+                            500: '#f0335c',
+                            600: '#e5294f',
+                            700: '#c81d42',
+                            800: '#272b3a',
+                            900: '#1b1e2a',
+                            950: '#12141c'
                         }
                     },
                     borderRadius: {
                         lg: '0.5rem',
-                        xl: '0.625rem',
-                        '2xl': '0.875rem'
+                        xl: '0.75rem',
+                        '2xl': '1rem'
                     },
                     boxShadow: {
                         md: '0 1px 2px rgb(0 0 0 / 0.4)',
-                        lg: '0 2px 8px rgb(0 0 0 / 0.35)',
-                        xl: '0 4px 16px rgb(0 0 0 / 0.35)',
-                        '2xl': '0 8px 24px rgb(0 0 0 / 0.35)'
+                        lg: '0 4px 14px rgb(0 0 0 / 0.4)',
+                        xl: '0 8px 24px rgb(0 0 0 / 0.45)',
+                        '2xl': '0 12px 36px rgb(0 0 0 / 0.5)'
                     }
                 }
             }
@@ -75,7 +75,7 @@
     <!-- ARCHIVO DE ESTILOS EXTERNO -->
     <link rel="stylesheet" href="style.css">
 </head>
-<body class="bg-[#09090b] text-zinc-100 min-h-screen flex flex-col font-sans selection:bg-wine-600 selection:text-white">
+<body class="bg-[#0a0b10] text-zinc-100 min-h-screen flex flex-col font-sans selection:bg-wine-600 selection:text-white">
 
     <!-- BARRA SUPERIOR -->
     <header class="site-header">
@@ -101,8 +101,8 @@
         <section id="view-home" class="view-section transition-opacity duration-300">
             <div class="max-w-5xl mx-auto py-6 sm:py-12 space-y-14">
                 <div class="hero">
-                    <span class="eyebrow"><span class="eyebrow-dot"></span>Comunidad competitiva LATAM</span>
-                    <h1 class="hero-title">Audition World Class Ranking</h1>
+                    <span class="eyebrow"><i class="ph-fill ph-trophy"></i>Temporada competitiva LATAM</span>
+                    <h1 class="hero-title">Audition World Class <span class="gold-text">Ranking</span></h1>
                     <p class="hero-sub">
                         Compite en tus modos preferidos, participa en eventos con formato suizo y demuestra tu nivel en la región.
                     </p>
