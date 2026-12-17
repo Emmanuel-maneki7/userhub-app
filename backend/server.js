@@ -16,7 +16,9 @@ const PORT = process.env.PORT || 3000;
 //    ADMIN_USER      usuario del administrador principal (por defecto "admin")
 //    ADMIN_PASSWORD  contraseña del administrador principal
 //    JWT_SECRET      texto largo y aleatorio para firmar las sesiones
-//    USERS_PANEL_PASSWORD  clave para abrir "Cuentas registradas" en el Panel Admin
+//    USERS_PANEL_PASSWORD  (opcional) clave para abrir "Cuentas registradas".
+//                          Si no existe, la clave se crea desde el propio Panel Admin
+//                          y se guarda cifrada en la base de datos.
 // =====================================================================
 const USERS_PANEL_PASSWORD = process.env.USERS_PANEL_PASSWORD || '';
 const ADMIN_USER = (process.env.ADMIN_USER || 'admin').toLowerCase();
@@ -712,15 +714,71 @@ app.delete('/api/live', ...staff, async (req, res) => {
 // --- CUENTAS REGISTRADAS (protegidas con USERS_PANEL_PASSWORD) ---
 // Las contraseñas están cifradas y NO se pueden ver: si alguien la olvida,
 // se le genera una contraseña temporal nueva.
-function requirePanelKey(req, res, next) {
-  if (!USERS_PANEL_PASSWORD) {
-    return res.status(503).json({ error: "Falta configurar USERS_PANEL_PASSWORD en el servidor" });
+const PANEL_SETTING = 'usersPanelHash';
+
+async function getPanelHash() {
+  const row = await prisma.appSetting.findUnique({ where: { key: PANEL_SETTING } });
+  return row ? row.value : null;
+}
+
+async function checkPanelKey(given) {
+  given = String(given || '').slice(0, 100);
+  if (USERS_PANEL_PASSWORD) return safeEqual(given, USERS_PANEL_PASSWORD);
+  const hash = await getPanelHash();
+  return hash ? bcrypt.compare(given, hash) : false;
+}
+
+// GET: ¿El panel de cuentas ya tiene clave?
+app.get('/api/admin/users-panel/status', ...staff, async (req, res) => {
+  try {
+    res.json({ configured: !!USERS_PANEL_PASSWORD || !!(await getPanelHash()), fromServer: !!USERS_PANEL_PASSWORD });
+  } catch (error) {
+    res.status(500).json({ error: "No se pudo revisar el panel" });
   }
+});
+
+// POST: Crear o cambiar la clave del panel (se guarda cifrada en la base de datos)
+app.post('/api/admin/users-panel/setup', ...staff, async (req, res) => {
+  if (USERS_PANEL_PASSWORD) {
+    return res.status(400).json({ error: "La clave del panel está definida en Render (USERS_PANEL_PASSWORD); cámbiala allí." });
+  }
+  const newKey = typeof req.body?.newKey === 'string' ? req.body.newKey : '';
+  if (newKey.length < 6 || newKey.length > 100) {
+    return res.status(400).json({ error: "La clave debe tener entre 6 y 100 caracteres" });
+  }
+  const limiter = `panel|${req.ip}`;
+  if (isLoginBlocked(limiter)) return res.status(429).json({ error: "Demasiados intentos. Espera 15 minutos." });
+  try {
+    const current = await getPanelHash();
+    if (current && !(await bcrypt.compare(String(req.body?.currentKey || ''), current))) {
+      registerLoginFail(limiter);
+      return res.status(403).json({ error: "La clave actual no es correcta", panel: true });
+    }
+    const value = await bcrypt.hash(newKey, 12);
+    await prisma.appSetting.upsert({ where: { key: PANEL_SETTING }, update: { value }, create: { key: PANEL_SETTING, value } });
+    res.json({ message: current ? "Clave del panel actualizada" : "Clave del panel creada" });
+  } catch (error) {
+    console.error("Error al guardar la clave del panel:", error);
+    res.status(500).json({ error: "No se pudo guardar la clave" });
+  }
+});
+
+async function requirePanelKey(req, res, next) {
   const key = `panel|${req.ip}`;
   if (isLoginBlocked(key)) {
     return res.status(429).json({ error: "Demasiados intentos. Espera 15 minutos." });
   }
-  if (!safeEqual(String(req.body?.key || ''), USERS_PANEL_PASSWORD)) {
+  let valid = false;
+  try {
+    if (!USERS_PANEL_PASSWORD && !(await getPanelHash())) {
+      return res.status(409).json({ error: "Primero crea la clave del panel", setup: true });
+    }
+    valid = await checkPanelKey(req.body?.key);
+  } catch (error) {
+    console.error("Error al revisar la clave del panel:", error);
+    return res.status(500).json({ error: "No se pudo revisar la clave" });
+  }
+  if (!valid) {
     registerLoginFail(key);
     return res.status(403).json({ error: "Clave incorrecta", panel: true }); // 403: no cierra la sesión del admin
   }
@@ -1036,6 +1094,11 @@ async function ensureDatabase() {
       "resolvedAt" TIMESTAMP(3),
       CONSTRAINT "PasswordRequest_pkey" PRIMARY KEY ("id"))`,
     `CREATE INDEX IF NOT EXISTS "PasswordRequest_status_idx" ON "PasswordRequest"("status")`,
+    `CREATE TABLE IF NOT EXISTS "AppSetting" (
+      "key" TEXT NOT NULL,
+      "value" TEXT NOT NULL,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "AppSetting_pkey" PRIMARY KEY ("key"))`,
     // Limpieza: la versión anterior guardaba el en vivo como "familias" falsas
     `DELETE FROM "Clan" WHERE left("name", 8) = '__LIVE__'`,
     `DO $$ BEGIN

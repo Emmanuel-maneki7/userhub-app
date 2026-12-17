@@ -801,6 +801,24 @@ async function dismissRecoveryRequest(id) {
     await loadRecoveryRequests();
 }
 
+async function changeUsersPanelKey() {
+    if (!usersPanelKey) return;
+    const newKey = await promptDialog('Escribe la nueva clave del panel de cuentas (mínimo 6 caracteres).', '', { title: 'Cambiar clave del panel' });
+    if (!newKey) return;
+    const res = await fetch(`${API_BASE}/admin/users-panel/setup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newKey, currentKey: usersPanelKey })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        alert(data.error || `No se pudo cambiar la clave (error ${res.status}).`);
+        return;
+    }
+    usersPanelKey = newKey;
+    showToast('Clave del panel actualizada.', 'success');
+}
+
 async function unlockUsersPanel(e) {
     if (e) e.preventDefault();
     const input = document.getElementById('users-panel-key');
@@ -808,6 +826,25 @@ async function unlockUsersPanel(e) {
     if (!key) return;
     try {
         const r = await usersPanelRequest('users-panel', key);
+        if (r.status === 409 && r.data && r.data.setup) {
+            // Aún no hay clave: la primera que se escriba queda como clave del panel
+            const ok = await confirmDialog(`El panel de cuentas todavía no tiene clave. ¿Quieres que "${'•'.repeat(Math.min(key.length, 12))}" (lo que escribiste) sea la clave del panel?`, {
+                title: 'Crear clave del panel', confirmText: 'Crear clave'
+            });
+            if (!ok) return;
+            const res = await fetch(`${API_BASE}/admin/users-panel/setup`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ newKey: key })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                alert(data.error || `No se pudo crear la clave (error ${res.status}).`);
+                return;
+            }
+            showToast('Clave del panel creada. Guárdala bien.', 'success');
+            return unlockUsersPanel();
+        }
         if (!r.ok) {
             alert((r.data && r.data.error) || `No se pudo abrir el panel (error ${r.status}).`);
             return;

@@ -100,6 +100,13 @@ model PasswordRequest {
   @@index([status])
 }
 
+// Ajustes del sitio (por ejemplo, la clave cifrada del panel de cuentas)
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
 model Event {
   id        Int      @id @default(autoincrement())
   data      String   @db.Text

@@ -667,9 +667,14 @@
                         <i class="ph-bold ph-lock-key text-wine-400"></i>
                         <span>Cuentas registradas</span>
                     </h3>
-                    <button id="users-panel-lock" onclick="lockUsersPanel()" class="hidden px-3 py-1.5 bg-wine-900 hover:bg-wine-800 text-wine-200 rounded-lg text-xs font-semibold flex items-center gap-1 border border-wine-800">
-                        <i class="ph-bold ph-lock"></i><span>Bloquear</span>
-                    </button>
+                    <div id="users-panel-lock" class="hidden flex flex-wrap gap-2">
+                        <button onclick="changeUsersPanelKey()" class="px-3 py-1.5 bg-wine-900 hover:bg-wine-800 text-wine-200 rounded-lg text-xs font-semibold flex items-center gap-1 border border-wine-800">
+                            <i class="ph-bold ph-key"></i><span>Cambiar clave</span>
+                        </button>
+                        <button onclick="lockUsersPanel()" class="px-3 py-1.5 bg-wine-900 hover:bg-wine-800 text-wine-200 rounded-lg text-xs font-semibold flex items-center gap-1 border border-wine-800">
+                            <i class="ph-bold ph-lock"></i><span>Bloquear</span>
+                        </button>
+                    </div>
                 </div>
 
                 <form id="users-panel-unlock" onsubmit="unlockUsersPanel(event)" class="flex flex-col sm:flex-row gap-2 max-w-lg">
