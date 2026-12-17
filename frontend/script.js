@@ -678,6 +678,129 @@ async function usersPanelRequest(path, key) {
     return { ok: res.ok, status: res.status, data };
 }
 
+// ===== RECUPERAR CONTRASEÑA (formulario del login) =====
+function openPasswordRecovery() {
+    const prefill = ((document.getElementById('login-nickname') || {}).value || '').trim();
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML = `
+        <form class="modal-box" id="recovery-form">
+            <div class="modal-icon"><i class="ph-bold ph-key"></i></div>
+            <h3>Recuperar contraseña</h3>
+            <p>Deja tu nickname y un contacto. Un administrador te enviará una contraseña temporal; luego podrás cambiarla en "Editar perfil".</p>
+            <input class="modal-input" id="recovery-nick" maxlength="64" placeholder="Tu nickname" value="${escapeHtml(prefill)}" required>
+            <input class="modal-input" id="recovery-contact" maxlength="120" placeholder="WhatsApp, Discord o Facebook para responderte" required>
+            <input class="modal-input" id="recovery-msg" maxlength="300" placeholder="Mensaje para el admin (opcional)">
+            <div class="modal-actions">
+                <button type="button" class="modal-btn modal-cancel" data-close>Cancelar</button>
+                <button type="submit" class="modal-btn modal-ok">Enviar solicitud</button>
+            </div>
+        </form>`;
+    document.body.appendChild(overlay);
+    const close = () => { overlay.classList.add('closing'); setTimeout(() => overlay.remove(), 150); };
+    overlay.addEventListener('click', ev => { if (ev.target === overlay || ev.target.hasAttribute('data-close')) close(); });
+    const nickInput = overlay.querySelector('#recovery-nick');
+    (nickInput.value ? overlay.querySelector('#recovery-contact') : nickInput).focus();
+    overlay.querySelector('#recovery-form').addEventListener('submit', async ev => {
+        ev.preventDefault();
+        const btn = overlay.querySelector('.modal-ok');
+        btn.disabled = true;
+        try {
+            const res = await fetch(`${API_BASE}/password-requests`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    nickname: nickInput.value.trim(),
+                    contact: overlay.querySelector('#recovery-contact').value.trim(),
+                    message: overlay.querySelector('#recovery-msg').value.trim()
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                showToast(data.error || `No se pudo enviar (error ${res.status}).`, 'error');
+                btn.disabled = false;
+                return;
+            }
+            close();
+            showToast(data.message || 'Solicitud enviada.', 'success');
+        } catch (err) {
+            showToast('No se pudo conectar con el servidor.', 'error');
+            btn.disabled = false;
+        }
+    });
+}
+
+// ===== Solicitudes de recuperación (Panel Admin > Cuentas registradas) =====
+let recoveryRequests = [];
+
+async function loadRecoveryRequests() {
+    if (!usersPanelKey) return;
+    try {
+        const r = await usersPanelRequest('password-requests', usersPanelKey);
+        recoveryRequests = r.ok && Array.isArray(r.data) ? r.data : [];
+    } catch (e) { recoveryRequests = []; }
+    renderRecoveryRequests();
+}
+
+function renderRecoveryRequests() {
+    const box = document.getElementById('recovery-requests-box');
+    if (!box) return;
+    if (!usersPanelKey || recoveryRequests.length === 0) {
+        box.innerHTML = usersPanelKey ? `<p class="text-xs text-slate-500">No hay solicitudes de recuperación de contraseña pendientes.</p>` : '';
+        return;
+    }
+    box.innerHTML = `
+        <div class="recovery-box">
+            <div class="recovery-title"><i class="ph-bold ph-bell-ringing"></i> Solicitudes para recuperar contraseña (${recoveryRequests.length})</div>
+            ${recoveryRequests.map(q => `
+                <div class="recovery-item">
+                    <div class="min-w-0">
+                        <div class="font-bold text-white">${escapeHtml(q.nickname)}</div>
+                        <div class="text-xs text-slate-400">Contacto: <b class="text-slate-200">${escapeHtml(q.contact)}</b> · ${new Date(q.createdAt).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' })}</div>
+                        ${q.message ? `<div class="text-xs text-slate-400 mt-1">"${escapeHtml(q.message)}"</div>` : ''}
+                    </div>
+                    <div class="flex flex-wrap gap-2 flex-shrink-0">
+                        <button onclick="resolveRecoveryRequest(${Number(q.id)})" class="px-3 py-1.5 bg-wine-700 hover:bg-wine-600 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1">
+                            <i class="ph-bold ph-key"></i> Crear contraseña temporal
+                        </button>
+                        <button onclick="dismissRecoveryRequest(${Number(q.id)})" class="px-3 py-1.5 bg-wine-900 hover:bg-wine-800 text-wine-200 rounded-lg text-xs font-semibold border border-wine-800">
+                            Descartar
+                        </button>
+                    </div>
+                </div>
+            `).join('')}
+        </div>`;
+}
+
+async function resolveRecoveryRequest(id) {
+    if (!usersPanelKey) return;
+    const q = recoveryRequests.find(x => Number(x.id) === Number(id));
+    if (!q) return;
+    const ok = await confirmDialog(`Se creará una contraseña temporal para "${q.nickname}" y su contraseña actual dejará de funcionar.`, {
+        title: 'Recuperar contraseña', confirmText: 'Crear contraseña', danger: true
+    });
+    if (!ok) return;
+    const r = await usersPanelRequest(`password-requests/${Number(id)}/resolve`, usersPanelKey);
+    if (!r.ok) {
+        if (r.data && r.data.panel) lockUsersPanel();
+        alert((r.data && r.data.error) || `No se pudo atender la solicitud (error ${r.status}).`);
+        await loadRecoveryRequests();
+        return;
+    }
+    await loadRecoveryRequests();
+    try { if (navigator.clipboard) navigator.clipboard.writeText(r.data.password).catch(() => {}); } catch (e) { /* ignorar */ }
+    await promptDialog(`Envíale esta contraseña temporal a ${r.data.nickname} (${r.data.contact}) y pídele que la cambie en "Editar perfil". Ya no se podrá volver a ver.`, r.data.password, {
+        title: 'Contraseña temporal creada'
+    });
+}
+
+async function dismissRecoveryRequest(id) {
+    if (!usersPanelKey) return;
+    const r = await usersPanelRequest(`password-requests/${Number(id)}/dismiss`, usersPanelKey);
+    if (!r.ok && r.data && r.data.panel) lockUsersPanel();
+    await loadRecoveryRequests();
+}
+
 async function unlockUsersPanel(e) {
     if (e) e.preventDefault();
     const input = document.getElementById('users-panel-key');
@@ -696,6 +819,7 @@ async function unlockUsersPanel(e) {
         document.getElementById('users-panel-content').classList.remove('hidden');
         document.getElementById('users-panel-lock').classList.remove('hidden');
         renderUsersPanel();
+        loadRecoveryRequests();
     } catch (err) {
         alert('No se pudo conectar con el servidor.');
     }
@@ -704,6 +828,8 @@ async function unlockUsersPanel(e) {
 function lockUsersPanel() {
     usersPanelKey = null;
     usersPanelList = [];
+    recoveryRequests = [];
+    renderRecoveryRequests();
     const body = document.getElementById('users-panel-body');
     if (body) body.innerHTML = '';
     document.getElementById('users-panel-unlock').classList.remove('hidden');

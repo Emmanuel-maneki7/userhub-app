@@ -86,6 +86,20 @@ model LiveStream {
   updatedAt DateTime @default(now()) @updatedAt
 }
 
+// Solicitudes de "olvidé mi contraseña" (las atiende un admin/mod)
+model PasswordRequest {
+  id         Int       @id @default(autoincrement())
+  userId     Int
+  nickname   String
+  contact    String    @default("")
+  message    String    @default("")
+  status     String    @default("PENDING")
+  createdAt  DateTime  @default(now())
+  resolvedAt DateTime?
+
+  @@index([status])
+}
+
 model Event {
   id        Int      @id @default(autoincrement())
   data      String   @db.Text

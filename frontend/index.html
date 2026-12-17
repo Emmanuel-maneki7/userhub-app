@@ -325,6 +325,7 @@
                 </form>
 
                 <div class="mt-6 pt-6 border-t border-wine-900/80 text-center text-xs text-slate-400">
+                    <p><button type="button" onclick="openPasswordRecovery()" class="text-wine-400 hover:underline font-semibold">¿Olvidaste tu contraseña?</button></p>
                     <p>¿No tienes cuenta? <button onclick="navigateTo('view-register')" class="text-wine-400 hover:underline font-semibold">Regístrate gratis</button></p>
                 </div>
             </div>
@@ -686,6 +687,9 @@
                 </p>
 
                 <div id="users-panel-content" class="hidden space-y-3">
+                    <!-- Solicitudes de recuperación de contraseña -->
+                    <div id="recovery-requests-box" class="space-y-2"></div>
+
                     <div class="relative max-w-sm">
                         <i class="ph-bold ph-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-wine-500"></i>
                         <input type="search" id="users-panel-search" oninput="renderUsersPanel()" placeholder="Buscar por usuario o nombre"

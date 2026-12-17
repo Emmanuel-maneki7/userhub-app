@@ -770,6 +770,89 @@ app.post('/api/admin/users/:id/reset-password', ...staff, requirePanelKey, async
   }
 });
 
+// --- RECUPERAR CONTRASEÑA ---
+// El jugador deja una solicitud desde el login; un admin/mod la atiende en
+// "Cuentas registradas" y le pasa una contraseña temporal.
+const recoveryHits = new Map();
+const RECOVERY_WINDOW_MS = 60 * 60 * 1000;
+const RECOVERY_MAX = 5;
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of recoveryHits) if (now - v.first > RECOVERY_WINDOW_MS) recoveryHits.delete(k);
+}, RECOVERY_WINDOW_MS).unref();
+
+app.post('/api/password-requests', async (req, res) => {
+  const nickname = cleanText(req.body?.nickname, 64);
+  const contact = cleanText(req.body?.contact, 120) || '';
+  const message = cleanText(req.body?.message, 300) || '';
+  if (!nickname) return res.status(400).json({ error: "Escribe tu nickname" });
+  if (contact.length < 3) return res.status(400).json({ error: "Escribe un contacto (WhatsApp, Discord, Facebook...) para que el admin te responda" });
+
+  const key = req.ip;
+  const hit = recoveryHits.get(key);
+  if (hit && Date.now() - hit.first < RECOVERY_WINDOW_MS && hit.count >= RECOVERY_MAX) {
+    return res.status(429).json({ error: "Ya enviaste varias solicitudes. Espera una hora." });
+  }
+  if (!hit || Date.now() - hit.first >= RECOVERY_WINDOW_MS) recoveryHits.set(key, { count: 1, first: Date.now() });
+  else hit.count++;
+
+  const ok = { message: "Solicitud enviada. Un administrador te contactará con una contraseña temporal." };
+  try {
+    const user = await prisma.user.findFirst({
+      where: { nickname: { equals: nickname, mode: 'insensitive' } },
+      select: { id: true, nickname: true }
+    });
+    // Por seguridad, la respuesta es la misma exista o no la cuenta
+    if (!user) return res.status(201).json(ok);
+    const pending = await prisma.passwordRequest.findFirst({ where: { userId: user.id, status: 'PENDING' } });
+    if (pending) {
+      await prisma.passwordRequest.update({ where: { id: pending.id }, data: { contact, message } });
+    } else {
+      await prisma.passwordRequest.create({ data: { userId: user.id, nickname: user.nickname, contact, message, status: 'PENDING' } });
+    }
+    res.status(201).json(ok);
+  } catch (error) {
+    console.error("Error al registrar solicitud de contraseña:", error);
+    res.status(500).json({ error: "No se pudo enviar la solicitud" });
+  }
+});
+
+// POST: Solicitudes pendientes (panel de cuentas)
+app.post('/api/admin/password-requests', ...staff, requirePanelKey, async (req, res) => {
+  try {
+    const list = await prisma.passwordRequest.findMany({ where: { status: 'PENDING' }, orderBy: { createdAt: 'desc' } });
+    res.json(list);
+  } catch (error) {
+    console.error("Error al listar solicitudes:", error);
+    res.status(500).json({ error: "No se pudieron obtener las solicitudes" });
+  }
+});
+
+// POST: Atender una solicitud -> contraseña temporal (se muestra una sola vez)
+app.post('/api/admin/password-requests/:id/resolve', ...staff, requirePanelKey, async (req, res) => {
+  try {
+    const request = await prisma.passwordRequest.findUnique({ where: { id: Number(req.params.id) } });
+    if (!request || request.status !== 'PENDING') return res.status(404).json({ error: "La solicitud ya fue atendida" });
+    const plain = tempPassword();
+    await prisma.user.update({ where: { id: request.userId }, data: { password: await hashPassword(plain) } });
+    await prisma.passwordRequest.update({ where: { id: request.id }, data: { status: 'DONE', resolvedAt: new Date() } });
+    res.json({ nickname: request.nickname, contact: request.contact, password: plain });
+  } catch (error) {
+    console.error("Error al atender solicitud:", error);
+    res.status(400).json({ error: "No se pudo restablecer la contraseña (¿la cuenta fue eliminada?)" });
+  }
+});
+
+// POST: Descartar una solicitud
+app.post('/api/admin/password-requests/:id/dismiss', ...staff, requirePanelKey, async (req, res) => {
+  try {
+    await prisma.passwordRequest.update({ where: { id: Number(req.params.id) }, data: { status: 'DISMISSED', resolvedAt: new Date() } });
+    res.json({ message: "Solicitud descartada" });
+  } catch (error) {
+    res.status(400).json({ error: "No se pudo descartar la solicitud" });
+  }
+});
+
 // --- ETIQUETAS ---
 
 // POST: Crear Etiqueta
@@ -942,6 +1025,17 @@ async function ensureDatabase() {
       "avatar" TEXT NOT NULL DEFAULT '',
       "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
       CONSTRAINT "LiveStream_pkey" PRIMARY KEY ("id"))`,
+    `CREATE TABLE IF NOT EXISTS "PasswordRequest" (
+      "id" SERIAL NOT NULL,
+      "userId" INTEGER NOT NULL,
+      "nickname" TEXT NOT NULL,
+      "contact" TEXT NOT NULL DEFAULT '',
+      "message" TEXT NOT NULL DEFAULT '',
+      "status" TEXT NOT NULL DEFAULT 'PENDING',
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "resolvedAt" TIMESTAMP(3),
+      CONSTRAINT "PasswordRequest_pkey" PRIMARY KEY ("id"))`,
+    `CREATE INDEX IF NOT EXISTS "PasswordRequest_status_idx" ON "PasswordRequest"("status")`,
     // Limpieza: la versión anterior guardaba el en vivo como "familias" falsas
     `DELETE FROM "Clan" WHERE left("name", 8) = '__LIVE__'`,
     `DO $$ BEGIN
