@@ -15,10 +15,10 @@
     <meta name="apple-mobile-web-app-title" content="AWC LATAM">
     <title>AUDITION WORLD CLASS LATAM - Ranking & Torneos</title>
 
-    <!-- Fuentes: Inter (texto) + Barlow Condensed (títulos estilo esports) -->
+    <!-- Fuentes redondeadas tipo burbuja: Nunito (texto) + Fredoka (títulos) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
 
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -35,8 +35,8 @@
             theme: {
                 extend: {
                     fontFamily: {
-                        sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
-                        display: ['Barlow Condensed', 'Inter', 'sans-serif']
+                        sans: ['Nunito', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+                        display: ['Fredoka', 'Nunito', 'sans-serif']
                     },
                     colors: {
                         wine: {
@@ -54,9 +54,9 @@
                         }
                     },
                     borderRadius: {
-                        lg: '0.5rem',
-                        xl: '0.75rem',
-                        '2xl': '1rem'
+                        lg: '0.75rem',
+                        xl: '1.1rem',
+                        '2xl': '1.5rem'
                     },
                     boxShadow: {
                         md: '0 1px 2px rgb(0 0 0 / 0.4)',
@@ -100,74 +100,81 @@
         <!-- VIEW 1: HOME / LANDING -->
         <section id="view-home" class="view-section transition-opacity duration-300">
             <div class="max-w-5xl mx-auto py-6 sm:py-12 space-y-14">
-                <div class="hero">
-                    <span class="eyebrow"><i class="ph-fill ph-trophy"></i>Temporada competitiva LATAM</span>
-                    <h1 class="hero-title">Audition World Class <span class="gold-text">Ranking</span></h1>
-                    <p class="hero-sub">
-                        Compite en tus modos preferidos, participa en eventos con formato suizo y demuestra tu nivel en la región.
-                    </p>
-                    <div id="home-cta-buttons" class="hero-actions">
-                        <!-- Botones dinámicos -->
-                    </div>
-
-                    <!-- FRANJA EN VIVO (aparece solo cuando hay torneo activo) -->
-                    <div id="live-banner" class="hidden">
-                        <button onclick="navigateTo('view-events')" class="live-banner">
-                            <span class="live-dot"></span>
-                            <span class="live-tag">En vivo</span>
-                            <b id="live-banner-title"></b>
-                            <i class="ph-bold ph-arrow-right"></i>
-                        </button>
-                    </div>
-
-                    <!-- FRANJA DE TRANSMISIÓN EN VIVO (aparece cuando hay un streamer en directo) -->
-                    <div id="stream-banner" class="hidden">
-                        <button onclick="navigateTo('view-live')" class="stream-banner">
-                            <span class="live-dot"></span>
-                            <span id="stream-banner-text"></span>
-                            <i class="ph-bold ph-arrow-right"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- CONTADORES -->
-                <div class="hero-stats">
-                    <div class="stat">
-                        <span class="stat-num" id="stat-players">0</span>
-                        <span class="stat-label">Jugadores</span>
-                    </div>
-                    <div class="stat">
-                        <span class="stat-num" id="stat-modes">0</span>
-                        <span class="stat-label">Modos</span>
-                    </div>
-                    <div class="stat">
-                        <span class="stat-num" id="stat-families">0</span>
-                        <span class="stat-label">Familias</span>
-                    </div>
-                </div>
-
-                <!-- CARRUSEL DE ANUNCIOS FORMATO A4 -->
-                <div>
-                    <div class="carousel relative w-full max-w-sm sm:max-w-md mx-auto rounded-2xl overflow-hidden border border-wine-900 bg-wine-950 group">
-                        <div id="carousel-slides" class="flex transition-transform duration-700 ease-in-out w-full aspect-[210/297] max-h-[75vh]">
-                            <div class="w-full h-full flex-shrink-0 flex items-center justify-center bg-[#0c0c0e]">
-                                <img src="anuncio1.png" alt="Anuncio 1" class="h-full w-auto object-contain rounded-xl p-2" onerror="this.src='https://placehold.co/600x850/1c0a11/e6738c?text=Anuncio+1+A4'">
+                <!-- PORTADA EN DOS COLUMNAS: texto + contadores | anuncios -->
+                <div class="hero-grid">
+                    <div class="hero-main">
+                        <div class="hero">
+                            <span class="eyebrow"><i class="ph-fill ph-trophy"></i>Temporada competitiva LATAM</span>
+                            <h1 class="hero-title">Audition World Class <span class="gold-text">Ranking</span></h1>
+                            <p class="hero-sub">
+                                Compite en tus modos preferidos, participa en eventos con formato suizo y demuestra tu nivel en la región.
+                            </p>
+                            <div id="home-cta-buttons" class="hero-actions">
+                                <!-- Botones dinámicos -->
                             </div>
-                            <div class="w-full h-full flex-shrink-0 flex items-center justify-center bg-[#0c0c0e]">
-                                <img src="anuncio2.png" alt="Anuncio 2" class="h-full w-auto object-contain rounded-xl p-2" onerror="this.src='https://placehold.co/600x850/1c0a11/e6738c?text=Anuncio+2+A4'">
+
+                            <!-- FRANJA EN VIVO (aparece solo cuando hay torneo activo) -->
+                            <div id="live-banner" class="hidden">
+                                <button onclick="navigateTo('view-events')" class="live-banner">
+                                    <span class="live-dot"></span>
+                                    <span class="live-tag">En vivo</span>
+                                    <b id="live-banner-title"></b>
+                                    <i class="ph-bold ph-arrow-right"></i>
+                                </button>
+                            </div>
+
+                            <!-- FRANJA DE TRANSMISIÓN EN VIVO (aparece cuando hay un streamer en directo) -->
+                            <div id="stream-banner" class="hidden">
+                                <button onclick="navigateTo('view-live')" class="stream-banner">
+                                    <span class="live-dot"></span>
+                                    <span id="stream-banner-text"></span>
+                                    <i class="ph-bold ph-arrow-right"></i>
+                                </button>
                             </div>
                         </div>
 
-                        <button onclick="prevSlide()" aria-label="Anuncio anterior" class="absolute left-3 top-1/2 -translate-y-1/2 bg-wine-950/80 hover:bg-wine-800 text-white p-2.5 rounded-full border border-wine-700/60 opacity-80 group-hover:opacity-100 transition-all shadow-lg z-10">
-                            <i class="ph-bold ph-caret-left text-lg"></i>
-                        </button>
-                        <button onclick="nextSlide()" aria-label="Anuncio siguiente" class="absolute right-3 top-1/2 -translate-y-1/2 bg-wine-950/80 hover:bg-wine-800 text-white p-2.5 rounded-full border border-wine-700/60 opacity-80 group-hover:opacity-100 transition-all shadow-lg z-10">
-                            <i class="ph-bold ph-caret-right text-lg"></i>
-                        </button>
+                        <!-- CONTADORES -->
+                        <div class="hero-stats">
+                            <div class="stat">
+                                <span class="stat-num" id="stat-players">0</span>
+                                <span class="stat-label">Jugadores</span>
+                            </div>
+                            <div class="stat">
+                                <span class="stat-num" id="stat-modes">0</span>
+                                <span class="stat-label">Modos</span>
+                            </div>
+                            <div class="stat">
+                                <span class="stat-num" id="stat-families">0</span>
+                                <span class="stat-label">Familias</span>
+                            </div>
+                        </div>
+                    </div>
 
-                        <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex space-x-2 bg-black/60 px-3 py-1.5 rounded-full z-10">
-                            <button onclick="goToSlide(0)" aria-label="Ir al anuncio 1" class="carousel-dot w-2.5 h-2.5 rounded-full bg-wine-500 transition-all"></button>
-                            <button onclick="goToSlide(1)" aria-label="Ir al anuncio 2" class="carousel-dot w-2.5 h-2.5 rounded-full bg-wine-900 transition-all"></button>
+                    <div class="hero-side">
+                        <!-- CARRUSEL DE ANUNCIOS FORMATO A4 -->
+                        <div>
+                            <div class="carousel relative w-full max-w-sm sm:max-w-md lg:max-w-none mx-auto rounded-2xl overflow-hidden border border-wine-900 bg-wine-950 group">
+                                <div id="carousel-slides" class="flex transition-transform duration-700 ease-in-out w-full aspect-[210/297] max-h-[75vh]">
+                                    <div class="w-full h-full flex-shrink-0 flex items-center justify-center bg-[#0c0c0e]">
+                                        <img src="anuncio1.png" alt="Anuncio 1" class="h-full w-auto object-contain rounded-xl p-2" onerror="this.src='https://placehold.co/600x850/1c0a11/e6738c?text=Anuncio+1+A4'">
+                                    </div>
+                                    <div class="w-full h-full flex-shrink-0 flex items-center justify-center bg-[#0c0c0e]">
+                                        <img src="anuncio2.png" alt="Anuncio 2" class="h-full w-auto object-contain rounded-xl p-2" onerror="this.src='https://placehold.co/600x850/1c0a11/e6738c?text=Anuncio+2+A4'">
+                                    </div>
+                                </div>
+
+                                <button onclick="prevSlide()" aria-label="Anuncio anterior" class="absolute left-3 top-1/2 -translate-y-1/2 bg-wine-950/80 hover:bg-wine-800 text-white p-2.5 rounded-full border border-wine-700/60 opacity-80 group-hover:opacity-100 transition-all shadow-lg z-10">
+                                    <i class="ph-bold ph-caret-left text-lg"></i>
+                                </button>
+                                <button onclick="nextSlide()" aria-label="Anuncio siguiente" class="absolute right-3 top-1/2 -translate-y-1/2 bg-wine-950/80 hover:bg-wine-800 text-white p-2.5 rounded-full border border-wine-700/60 opacity-80 group-hover:opacity-100 transition-all shadow-lg z-10">
+                                    <i class="ph-bold ph-caret-right text-lg"></i>
+                                </button>
+
+                                <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex space-x-2 bg-black/60 px-3 py-1.5 rounded-full z-10">
+                                    <button onclick="goToSlide(0)" aria-label="Ir al anuncio 1" class="carousel-dot w-2.5 h-2.5 rounded-full bg-wine-500 transition-all"></button>
+                                    <button onclick="goToSlide(1)" aria-label="Ir al anuncio 2" class="carousel-dot w-2.5 h-2.5 rounded-full bg-wine-900 transition-all"></button>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
