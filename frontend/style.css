@@ -2606,3 +2606,94 @@ button.bg-amber-600:hover, button.bg-amber-700:hover { background: #3a2229 !impo
 }
 .recovery-item + .recovery-item { margin-top: 0.5rem; }
 #recovery-form .modal-input + .modal-input { margin-top: 0.6rem; }
+
+/* ==========================================================================
+   25. BRACKET ESTILO LIQUIPEDIA (compacto + líneas + ajuste automático)
+   ========================================================================== */
+.bk-wrap { display: flex; flex-direction: column; gap: 0.4rem; }
+.bk-toolbar {
+    display: flex; align-items: center; justify-content: flex-end; gap: 0.35rem;
+    font-size: 11px; color: var(--muted);
+}
+.bk-toolbar button {
+    min-width: 26px; height: 24px; padding: 0 0.5rem; border-radius: 6px;
+    background: var(--surface-3); border: 1px solid var(--border-strong);
+    color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.bk-toolbar button:hover { background: #3f3f46; }
+.bk-pct { min-width: 2.6rem; text-align: center; font-weight: 700; color: var(--text-2); }
+
+.bk-scroll {
+    overflow-x: auto; padding: 0.5rem;
+    border-radius: var(--radius); background: var(--input); border: 1px solid var(--border);
+}
+.bk-board { position: relative; display: inline-flex; align-items: center; gap: 18px; padding: 4px; }
+.bk-lines { position: absolute; top: 0; left: 0; pointer-events: none; overflow: visible; }
+.bk-lines path { fill: none; stroke: #4b5170; stroke-width: 1.5; }
+.bk-lines path.on { stroke: #34d399; }
+
+.bk-main { display: flex; flex-direction: column; gap: 14px; }
+.bk-label {
+    font-family: var(--display); font-size: 14px; font-weight: 800; letter-spacing: 0.06em;
+    text-transform: uppercase; padding: 2px 8px; border-left: 3px solid;
+}
+.bk-label-up { color: var(--gold-2); border-color: var(--gold); }
+.bk-label-low { color: #93c5fd; border-color: #60a5fa; margin-top: 10px; }
+
+.bk-row { display: flex; align-items: stretch; gap: 18px; }
+.bk-col { width: 140px; flex-shrink: 0; display: flex; flex-direction: column; }
+.bk-gf { display: flex; flex-direction: column; gap: 16px; align-self: center; }
+
+.bk-head {
+    height: 62px; overflow: hidden; display: flex; flex-direction: column;
+    align-items: center; gap: 2px; text-align: center; padding-bottom: 4px;
+}
+.bk-rname {
+    max-width: 100%; font-size: 11px; font-weight: 800; text-transform: uppercase;
+    color: var(--gold-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bk-song {
+    max-width: 100%; font-size: 10px; font-weight: 600; color: #fcd34d;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bk-line2 { display: flex; align-items: center; justify-content: center; gap: 4px; max-width: 100%; min-height: 18px; }
+.bk-mode {
+    max-width: 78px; font-size: 10px; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bk-tool {
+    width: 20px; height: 18px; padding: 0; font-size: 10px; line-height: 1; border-radius: 5px;
+    background: var(--surface-3); border: 1px solid var(--border-strong); cursor: pointer;
+}
+.bk-tool:hover { background: #3f3f46; }
+
+.bk-matches { flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: 6px; }
+.bk-match {
+    border: 1px solid var(--border-strong); border-radius: 6px; overflow: hidden;
+    background: var(--surface-2);
+}
+.bk-ghost { visibility: hidden; }
+
+.bk-side {
+    height: 22px; display: flex; align-items: center; gap: 5px; padding: 0 5px;
+    font-size: 11px; color: var(--text-2);
+}
+.bk-side + .bk-side { border-top: 1px solid var(--border); }
+.bk-av { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.bk-bot { font-size: 12px; line-height: 1; flex-shrink: 0; }
+.bk-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.bk-tbd, .bk-bye { color: var(--subtle); font-style: italic; }
+.bk-bye .bk-name { font-weight: 700; letter-spacing: 0.06em; }
+
+.bk-win { background: rgba(16, 185, 129, 0.14); color: #6ee7b7; }
+.bk-win .bk-name { font-weight: 800; }
+.bk-lose { opacity: 0.5; }
+.bk-tick { color: #34d399; font-size: 10px; font-weight: 800; }
+
+.bk-pick {
+    flex-shrink: 0; width: 18px; height: 16px; padding: 0; border-radius: 4px;
+    font-size: 9px; line-height: 1; color: var(--text-2);
+    background: var(--surface-3); border: 1px solid var(--border-strong); cursor: pointer;
+}
+.bk-pick:hover { color: #fff; background: #15803d; border-color: #15803d; }
+.bk-pick.on { color: #fff; background: #16a34a; border-color: #16a34a; }

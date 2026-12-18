@@ -2526,79 +2526,175 @@ function syncDirectUI() {
 }
 
 // ---------------------------------------------------------------------
-//  RENDER DEL BRACKET DIRECTO
+//  RENDER DEL BRACKET DIRECTO (estilo Liquipedia, compacto y con líneas)
 // ---------------------------------------------------------------------
+const bkKey = (br, r, m) => `${br}${r}-${m}`;
+
 function directMatchHTML(m, group, r, mi, isAdmin) {
     const out = matchOutcome(m);
     const winId = (out && out.winner && !isBye(out.winner)) ? String(out.winner.id) : null;
     const bothReal = !!(m.playerA && m.playerB && !isBye(m.playerA) && !isBye(m.playerB));
+    const ghost = isBye(m.playerA) && isBye(m.playerB);
+
+    // De qué partidos "ganadores" viene este (para dibujar las líneas)
+    const feeds = [m.srcA, m.srcB]
+        .filter(s => s && s.t === 'W')
+        .map(s => bkKey(s.br, s.r, s.m));
 
     const side = (p) => {
         if (p === null || p === undefined) {
-            return `<div class="direct-side direct-tbd">Por definir</div>`;
+            return `<div class="bk-side bk-tbd"><span class="bk-name">Por definir</span></div>`;
         }
         if (isBye(p)) {
-            return `<div class="direct-side direct-bye">BYE · pasa directo</div>`;
+            return `<div class="bk-side bk-bye"><span class="bk-name">BYE</span></div>`;
         }
         const isWin = winId === String(p.id);
         const isLose = !!winId && !isWin;
+        const avatar = p.isBot
+            ? '<span class="bk-bot">🤖</span>'
+            : `<img src="${escapeHtml(p.avatar || '')}" class="bk-av" alt="">`;
         return `
-            <div class="direct-side ${isWin ? 'direct-win' : (isLose ? 'direct-lose' : '')}">
-                <div class="flex items-center space-x-2 truncate">
-                    ${p.isBot ? '<span class="text-base">🤖</span>' : `<img src="${escapeHtml(p.avatar || '')}" class="w-6 h-6 rounded-full object-cover">`}
-                    <span class="text-xs font-bold truncate">${escapeHtml(p.name)}</span>
-                </div>
+            <div class="bk-side ${isWin ? 'bk-win' : (isLose ? 'bk-lose' : '')}">
+                ${avatar}
+                <span class="bk-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
                 ${isAdmin && bothReal ? `
-                    <button onclick="setDirectWinner('${group}', ${r}, ${mi}, '${p.id}')" class="direct-pick ${isWin ? 'on' : ''}">
-                        ✔️ ${isWin ? 'Ganador' : 'Elegir'}
-                    </button>
-                ` : ''}
+                    <button onclick="setDirectWinner('${group}', ${r}, ${mi}, '${p.id}')" class="bk-pick ${isWin ? 'on' : ''}" title="${isWin ? 'Quitar ganador' : 'Elegir ganador'}">✔</button>
+                ` : (isWin ? '<span class="bk-tick">✔</span>' : '')}
             </div>
         `;
     };
 
     return `
-        <div class="direct-card">
+        <div class="bk-match ${ghost ? 'bk-ghost' : ''}" data-key="${bkKey(group, r, mi)}" data-feed="${feeds.join(',')}" data-done="${winId ? 1 : 0}">
             ${side(m.playerA)}
-            <div class="direct-vs">vs</div>
             ${side(m.playerB)}
         </div>
     `;
 }
 
-function directRoundHTML(round, group, idx, isAdmin, hideByeMatches) {
-    const visible = round.matches
-        .map((m, mi) => ({ m, mi }))
-        .filter(({ m }) => {
-            if (isBye(m.playerA) && isBye(m.playerB)) return false;
-            if (hideByeMatches && (isBye(m.playerA) || isBye(m.playerB))) return false;
-            return true;
-        });
-    if (visible.length === 0) return '';
-
+function directRoundHTML(round, group, idx, isAdmin) {
     const started = round.matches.some(m => m.playerA && m.playerB && !isBye(m.playerA) && !isBye(m.playerB));
     const showSong = isAdmin || started; // los jugadores no ven la canción antes de que empiece la ronda
     const r = round.round || 1;
 
     return `
-        <div class="direct-round">
-            <div class="text-center mb-3 space-y-1">
-                <h5 class="text-xs font-extrabold text-wine-400 uppercase">${escapeHtml(round.name)}</h5>
-                ${showSong && round.song ? `<span class="direct-song">🎵 ${escapeHtml(round.song)}</span>` : ''}
-                ${showSong ? modeChipHTML(round.gameMode) : ''}
-                ${isAdmin ? `
-                    <button onclick="rerollDirectSong('${group}', ${idx})" class="direct-reroll">
-                        <i class="ph-bold ph-shuffle"></i> Re-sortear
-                    </button>
-                    ${round.gameMode ? `<button onclick="rerollDirectMode('${group}', ${idx})" class="direct-reroll"><i class="ph-bold ph-game-controller"></i> Modo</button>` : ''}
-                ` : ''}
+        <div class="bk-col">
+            <div class="bk-head">
+                <div class="bk-rname" title="${escapeHtml(round.name)}">${escapeHtml(round.name)}</div>
+                <div class="bk-song" title="${showSong && round.song ? escapeHtml(round.song) : ''}">${showSong && round.song ? '🎵 ' + escapeHtml(round.song) : '&nbsp;'}</div>
+                <div class="bk-line2">
+                    ${showSong && round.gameMode ? `<span class="bk-mode" title="${escapeHtml(round.gameMode)}">🎮 ${escapeHtml(round.gameMode)}</span>` : ''}
+                    ${isAdmin ? `
+                        <button onclick="rerollDirectSong('${group}', ${idx})" class="bk-tool" title="Re-sortear canción">🔀</button>
+                        ${round.gameMode ? `<button onclick="rerollDirectMode('${group}', ${idx})" class="bk-tool" title="Re-sortear modo">🎮</button>` : ''}
+                    ` : ''}
+                </div>
             </div>
-            <div class="direct-matches">
-                ${visible.map(({ m, mi }) => directMatchHTML(m, group, r, mi, isAdmin)).join('')}
+            <div class="bk-matches">
+                ${round.matches.map((m, mi) => directMatchHTML(m, group, r, mi, isAdmin)).join('')}
             </div>
         </div>
     `;
 }
+
+// ---- Líneas que unen cada ronda + ajuste automático de tamaño ----
+let bkScaleMode = 'auto'; // 'auto' o un número (0.4 - 1.5)
+const BK_GAP = 18;        // debe coincidir con el gap del CSS (.bk-row / .bk-board)
+
+function bkDraw(board) {
+    const old = board.querySelector('svg.bk-lines');
+    if (old) old.remove();
+
+    const els = {};
+    board.querySelectorAll('.bk-match[data-key]').forEach(e => { els[e.dataset.key] = e; });
+
+    const pos = (el) => {
+        let x = 0, y = 0, n = el;
+        while (n && n !== board) { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; }
+        return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+    };
+
+    let paths = '';
+    Object.keys(els).forEach(key => {
+        const t = els[key];
+        const feed = (t.dataset.feed || '').split(',').filter(Boolean);
+        if (!feed.length || t.classList.contains('bk-ghost')) return;
+        const tp = pos(t);
+        feed.forEach(fk => {
+            const s = els[fk];
+            if (!s || s.classList.contains('bk-ghost')) return;
+            const sp = pos(s);
+            const x1 = sp.x + sp.w, y1 = sp.y + sp.h / 2;
+            const x2 = tp.x,        y2 = tp.y + tp.h / 2;
+            const xm = x2 - BK_GAP / 2;
+            const on = s.dataset.done === '1' ? ' class="on"' : '';
+            paths += `<path${on} d="M${x1} ${y1} H${xm} V${y2} H${x2}"/>`;
+        });
+    });
+
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'bk-lines');
+    svg.setAttribute('width', board.offsetWidth);
+    svg.setAttribute('height', board.offsetHeight);
+    svg.innerHTML = paths;
+    board.insertBefore(svg, board.firstChild);
+}
+
+function bkLayout(board) {
+    if (!board) return;
+    const scroll = board.parentElement;
+    board.style.zoom = 1;
+    if (!board.offsetWidth) return; // oculto: se reintenta cuando se muestre
+    bkDraw(board);
+    let s;
+    if (bkScaleMode === 'auto') {
+        s = Math.max(0.45, Math.min(1, (scroll.clientWidth - 28) / board.offsetWidth));
+    } else {
+        s = bkScaleMode;
+    }
+    board.style.zoom = s;
+    board.dataset.scale = s;
+    const wrap = board.closest('.bk-wrap');
+    const pct = wrap && wrap.querySelector('.bk-pct');
+    if (pct) pct.textContent = Math.round(s * 100) + '%';
+}
+
+function bkZoom(dir) {
+    if (dir === 0) {
+        bkScaleMode = 'auto';
+    } else {
+        const first = document.querySelector('.bk-board');
+        const cur = first ? parseFloat(first.dataset.scale || 1) : 1;
+        bkScaleMode = Math.max(0.4, Math.min(1.5, Math.round((cur + dir * 0.1) * 10) / 10));
+    }
+    document.querySelectorAll('.bk-board').forEach(bkLayout);
+}
+
+// Se activa solo: cada vez que aparece un bracket nuevo en pantalla (o cambia el ancho) lo acomoda
+(function initBracketLayout() {
+    if (window.__bkInit || typeof ResizeObserver === 'undefined') return;
+    window.__bkInit = true;
+    const ro = new ResizeObserver(entries => {
+        entries.forEach(en => {
+            const sc = en.target;
+            const w = Math.round(en.contentRect.width);
+            if (sc.dataset.w == w) return;
+            sc.dataset.w = w;
+            if (w > 0) bkLayout(sc.querySelector('.bk-board'));
+        });
+    });
+    let raf = 0;
+    const scan = () => {
+        raf = 0;
+        document.querySelectorAll('.bk-scroll:not([data-bk-watch])').forEach(sc => {
+            sc.setAttribute('data-bk-watch', '1');
+            ro.observe(sc);
+        });
+    };
+    new MutationObserver(() => { if (!raf) raf = requestAnimationFrame(scan); })
+        .observe(document.body, { childList: true, subtree: true });
+    scan();
+})();
 
 function getOpenDirectRounds(evt) {
     const d = evt.direct;
@@ -2637,10 +2733,10 @@ function renderDirectBracketHTML(evt, isAdmin) {
     const d = evt.direct;
     if (!d) return '';
 
-    const upperHTML = d.upper.map((rd, i) => directRoundHTML(rd, 'U', i, isAdmin, false)).join('');
-    const lowerHTML = d.hasLower ? d.lower.map((rd, i) => directRoundHTML(rd, 'L', i, isAdmin, true)).join('') : '';
+    const upperHTML = d.upper.map((rd, i) => directRoundHTML(rd, 'U', i, isAdmin)).join('');
+    const lowerHTML = d.hasLower ? d.lower.map((rd, i) => directRoundHTML(rd, 'L', i, isAdmin)).join('') : '';
     const finalsHTML = d.gf
-        ? directRoundHTML(d.gf, 'GF', 0, isAdmin, false) + (d.gfReset ? directRoundHTML(d.gfReset, 'GR', 0, isAdmin, false) : '')
+        ? directRoundHTML(d.gf, 'GF', 0, isAdmin) + (d.gfReset ? directRoundHTML(d.gfReset, 'GR', 0, isAdmin) : '')
         : '';
 
     return `
@@ -2655,25 +2751,30 @@ function renderDirectBracketHTML(evt, isAdmin) {
                 </div>
             ` : ''}
 
-            <div class="direct-section">
-                <h4 class="direct-title">⬆ ${d.hasLower ? 'Upper Bracket' : 'Bracket'}</h4>
-                <div class="direct-scroll"><div class="direct-row">${upperHTML}</div></div>
+            <div class="bk-wrap">
+                <div class="bk-toolbar">
+                    <span>Tamaño</span>
+                    <button type="button" onclick="bkZoom(-1)" title="Más pequeño">−</button>
+                    <span class="bk-pct">100%</span>
+                    <button type="button" onclick="bkZoom(1)" title="Más grande">+</button>
+                    <button type="button" onclick="bkZoom(0)" title="Ajustar a la pantalla">Ajustar</button>
+                </div>
+                <div class="bk-scroll">
+                    <div class="bk-board">
+                        <div class="bk-main">
+                            <div class="bk-label bk-label-up">⬆ ${d.hasLower ? 'Upper Bracket' : 'Bracket'}</div>
+                            <div class="bk-row">${upperHTML}</div>
+                            ${lowerHTML ? `
+                                <div class="bk-label bk-label-low">⬇ Lower Bracket</div>
+                                <div class="bk-row">${lowerHTML}</div>
+                            ` : ''}
+                        </div>
+                        ${finalsHTML ? `<div class="bk-gf">${finalsHTML}</div>` : ''}
+                    </div>
+                </div>
             </div>
 
-            ${lowerHTML ? `
-                <div class="direct-section direct-section-lower">
-                    <h4 class="direct-title">⬇ Lower Bracket</h4>
-                    <div class="direct-scroll"><div class="direct-row">${lowerHTML}</div></div>
-                </div>
-            ` : ''}
-
-            ${finalsHTML ? `
-                <div class="direct-section direct-section-final">
-                    <h4 class="direct-title">🏆 Gran Final</h4>
-                    <div class="direct-scroll"><div class="direct-row">${finalsHTML}</div></div>
-                    <p class="text-[11px] text-slate-500 mt-2">Si gana el jugador del Lower Bracket, se juega una segunda Gran Final (reset), porque el del Upper aún no había perdido.</p>
-                </div>
-            ` : ''}
+            ${finalsHTML ? `<p class="text-[11px] text-slate-500">Si gana el jugador del Lower Bracket la Gran Final, se juega una segunda Gran Final (reset), porque el del Upper aún no había perdido.</p>` : ''}
         </div>
     `;
 }
