@@ -994,8 +994,19 @@ app.delete('/api/events/history/:eventId', ...staff, async (req, res) => {
 
 // --- EVENTOS Y TORNEOS EN VIVO ---
 
+// Los guardados del torneo se atienden de uno en uno: así dos moderadores no se pisan
+let eventQueue = Promise.resolve();
+function oneAtATime(handler) {
+  return (req, res) => {
+    eventQueue = eventQueue.then(() => handler(req, res)).catch(error => console.error("Error en el torneo activo:", error));
+    return eventQueue;
+  };
+}
+
 // POST: Guardar/Actualizar el torneo activo
-app.post('/api/events/active', ...staff, async (req, res) => {
+// ?base=N indica sobre qué versión (_rev) se trabajó (0 = no había torneo). Si ya no es la
+// actual, responde 409 con la versión vigente para que el navegador combine los cambios.
+app.post('/api/events/active', ...staff, oneAtATime(async (req, res) => {
   const eventData = req.body;
 
   if (!eventData || (typeof eventData === 'object' && Object.keys(eventData).length === 0)) {
@@ -1013,6 +1024,13 @@ app.post('/api/events/active', ...staff, async (req, res) => {
       orderBy: { updatedAt: 'desc' }
     });
 
+    const current = existing ? JSON.parse(existing.data) : null;
+    const currentRev = (current && current._rev) || 0;
+    if (req.query.base !== undefined && (Number(req.query.base) !== currentRev || (current && !currentRev))) {
+      return res.status(409).json({ error: "Otro moderador modificó el torneo", current });
+    }
+    eventData._rev = Math.max(Date.now(), currentRev + 1);
+
     let saved;
     if (existing) {
       saved = await prisma.event.update({
@@ -1029,10 +1047,10 @@ app.post('/api/events/active', ...staff, async (req, res) => {
     console.error("Error al guardar evento:", error);
     res.status(400).json({ error: "No se pudo guardar el evento" });
   }
-});
+}));
 
 // DELETE: Eliminar permanentemente el torneo activo
-app.delete('/api/events/active', ...staff, async (req, res) => {
+app.delete('/api/events/active', ...staff, oneAtATime(async (req, res) => {
   try {
     await prisma.event.deleteMany({});
     res.json({ message: "Evento activo eliminado correctamente" });
@@ -1040,7 +1058,7 @@ app.delete('/api/events/active', ...staff, async (req, res) => {
     console.error("Error al eliminar evento activo:", error);
     res.status(500).json({ error: "No se pudo eliminar el evento activo" });
   }
-});
+}));
 
 // Errores de JSON mal formado o demasiado grande
 app.use((err, req, res, next) => {

@@ -324,7 +324,35 @@ function refreshTournamentViews() {
     syncTournamentSetupUI();
 }
 
+// Rellena una lista del formulario cuando cambia en el torneo (sin borrar lo que se esté escribiendo)
+function loadPoolField(id, evt, pool) {
+    const el = document.getElementById(id);
+    const text = (pool || []).join('\n');
+    const key = `${evt.id}|${text}`;
+    if (!el || el.dataset.loaded === key) return;
+    el.dataset.loaded = key;
+    el.value = text;
+}
+
+function syncPoolForms(evt) {
+    if (!evt) return;
+    const prefix = evt.type === 'DIRECT' ? 'direct' : (evt.type === 'SCORE' ? 'score' : 'event');
+    loadPoolField(`${prefix}-song-list-input`, evt, evt.songPool);
+    if (prefix === 'direct') loadPoolField('direct-lower-song-list-input', evt, evt.lowerSongPool);
+    if (prefix === 'event') {
+        const ti = document.getElementById('event-title-input');
+        if (ti && !ti.value) ti.value = evt.title;
+    }
+    const t = document.getElementById(`${prefix}-allmodes-toggle`);
+    const key = `${evt.id}|${(evt.gameModePool || []).join('\n')}`;
+    if (t && t.dataset.loaded !== key) {
+        t.dataset.loaded = key;
+        fillModeForm(prefix, evt);
+    }
+}
+
 function syncTournamentSetupUI() {
+    syncPoolForms(state.activeEvent);
     const area = document.getElementById('event-registration-area');
     if (area) {
         if (state.activeEvent && (!state.activeEvent.type || state.activeEvent.type === 'SWISS') && state.activeEvent.status === 'SETUP') {
@@ -344,6 +372,10 @@ function syncTournamentSetupUI() {
 let saveEventTimer = null;
 let eventRev = 0;          // sube con cada cambio/borrado local (descarta respuestas GET atrasadas)
 let eventDirty = false;    // hay cambios locales aún no confirmados por el servidor
+let serverRev = null;      // versión del torneo que se conoce del servidor (0 = no hay torneo, null = desconocida)
+let eventSaving = false;
+let saveFailWarned = false;
+let tournamentViewStale = false; // llegó un cambio mientras se escribía: se dibuja al terminar
 
 function eventPayloadJson(evt) {
     // El historial de "Retroceder" NO se sincroniza (es local y pesado)
@@ -374,28 +406,165 @@ function saveActiveEventToDB() {
 
     eventRev++;
     eventDirty = true;
+    scheduleEventSave(300);
+}
 
+function scheduleEventSave(ms) {
     clearTimeout(saveEventTimer);
-    saveEventTimer = setTimeout(async () => {
-        if (!state.activeEvent) return;
-        const jsonToSend = eventPayloadJson(state.activeEvent);
-        try {
-            const { historyStates, ...payload } = state.activeEvent;
-            const res = await fetch(`${API_BASE}/events/active`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-            if (res.ok) {
-                lastSyncedJson = jsonToSend;
-                eventDirty = !!state.activeEvent && eventPayloadJson(state.activeEvent) !== jsonToSend;
-            } else {
-                console.error("El servidor rechazó el evento:", res.status);
-            }
-        } catch (err) {
-            console.error("Error guardando evento en DB:", err);
+    saveEventTimer = setTimeout(pushActiveEvent, ms);
+}
+
+// Sube el torneo indicando sobre qué versión se trabajó. Si otro admin/moderador guardó
+// antes, el servidor responde 409 y se combinan los dos cambios en vez de pisarlos.
+async function pushActiveEvent() {
+    if (eventSaving || !state.activeEvent) return;
+    eventSaving = true;
+    const id = state.activeEvent.id;
+    const sent = eventPayloadJson(state.activeEvent);
+    let retry = 0; // ms para reintentar; null = no insistir hasta el próximo cambio
+    try {
+        const base = serverRev === null ? '' : `?base=${serverRev}`;
+        const res = await fetch(`${API_BASE}/events/active${base}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: sent
+        });
+        const body = await res.json().catch(() => null);
+        if (!state.activeEvent || state.activeEvent.id !== id) return; // se eliminó o reemplazó mientras tanto
+
+        if (res.ok) {
+            serverRev = (body && body._rev) || null;
+            lastSyncedJson = sent;
+            saveFailWarned = false;
+        } else if (res.status === 409) {
+            resolveEventConflict((body && body.current) || null);
+        } else if (res.status === 401 || res.status === 403) {
+            lastSyncedJson = sent; // sin permiso: se descarta lo local y se vuelve a lo del servidor
+            eventDirty = false;
+            fetchActiveEventFromDB().then(refreshTournamentViews);
+        } else if (res.status < 500) {
+            retry = null;
+            showToast(`No se guardó el último cambio del torneo: ${(body && body.error) || 'error ' + res.status}`, 'error');
+        } else {
+            throw new Error(`HTTP ${res.status}`);
         }
-    }, 300);
+    } catch (err) {
+        console.error("Error guardando evento en DB:", err);
+        retry = 3000;
+        if (!saveFailWarned) {
+            saveFailWarned = true;
+            showToast('No se pudo guardar el torneo. Se reintentará solo; no cierres esta página.', 'warning');
+        }
+    } finally {
+        eventSaving = false;
+        if (state.activeEvent) {
+            eventDirty = eventPayloadJson(state.activeEvent) !== lastSyncedJson;
+            if (eventDirty && retry !== null) scheduleEventSave(retry);
+        }
+    }
+}
+
+// Otro admin/moderador guardó antes que nosotros
+function resolveEventConflict(remote) {
+    const local = state.activeEvent;
+    const base = lastSyncedJson ? JSON.parse(lastSyncedJson) : null;
+    const isNew = !base || base.id !== local.id; // torneo recién creado en este navegador
+
+    serverRev = remote ? (remote._rev || null) : 0;
+    if (remote) delete remote._rev;
+    lastSyncedJson = remote ? JSON.stringify(remote) : null;
+    eventRev++;
+
+    if (isNew && (!remote || (base && remote.id === base.id))) return; // el reemplazo ya se confirmó: se vuelve a enviar
+
+    if (!remote || remote.id !== local.id) {
+        state.activeEvent = remote;
+        showToast(remote
+            ? `Otro moderador creó el torneo "${remote.title}". Ahora se muestra ese.`
+            : 'Otro moderador eliminó o finalizó este torneo.', 'warning');
+    } else {
+        applyMergedEvent(mergeEventValue(base, JSON.parse(eventPayloadJson(local)), remote));
+    }
+    persistActiveEventLocal();
+    tournamentViewStale = true;
+    refreshStaleTournament();
+    renderUserEventsView(true);
+}
+
+// Reemplaza el torneo por la versión combinada y recalcula lo que depende de los resultados
+function applyMergedEvent(merged) {
+    const historyStates = (state.activeEvent && state.activeEvent.historyStates) || [];
+    const evt = state.activeEvent = { ...merged, historyStates };
+    if (evt.type === 'SCORE' || evt.status === 'SETUP') return;
+    (evt.swissRounds || []).forEach(r => r.matches.forEach(m => {
+        if (m.winnerId && ![m.playerA, m.playerB].some(p => p && String(p.id) === String(m.winnerId))) m.winnerId = null;
+    }));
+    if ((evt.swissRounds || []).length) updateLeaderboard();
+    if (evt.direct) recomputeDirect(evt);
+}
+
+const mergeKey = (x) => {
+    if (!x || typeof x !== 'object') return undefined;
+    const k = [x.id, x.matchId, x.roundNumber, x.number, x.round, x.participant && x.participant.id].find(v => v !== undefined && v !== '');
+    return k === undefined ? undefined : String(k);
+};
+
+// Quién juega contra quién: si cambia, los resultados de ambos lados ya no se pueden mezclar
+function mergeStructure(key, v) {
+    if (v.roundNumber !== undefined && v.matches) return swissPairKey(v);
+    if (key === 'direct' && v.upper) {
+        return `${v.size}|${v.hasLower}|` + v.upper[0].matches.map(m => [m.playerA, m.playerB].map(p => p && p.id).join('-')).join('|');
+    }
+    return null;
+}
+
+// Combina dos versiones (local y remote) que salieron de la misma base.
+// Lo que cambió uno solo se conserva; si ambos tocaron exactamente lo mismo, queda lo local (lo último).
+function mergeEventValue(base, local, remote, key = '') {
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    if (same(local, remote) || same(local, base)) return remote;
+    if (same(remote, base)) return local;
+    if (key === 'adjust') { base = base || {}; local = local || {}; remote = remote || {}; }
+    if (local == null) return local;
+    if (remote == null) return base == null ? local : remote;
+    if (typeof local !== 'object' || typeof remote !== 'object') return local;
+    if (base == null) return remote;             // los dos crearon lo mismo (ej. la ronda siguiente): vale el primero
+    if (key === 'rooms' || (key === 'playoffs' && local.rounds)) return local;
+
+    if (Array.isArray(local) && Array.isArray(remote) && Array.isArray(base)) {
+        const index = (arr) => {
+            const m = new Map(arr.map(x => [mergeKey(x), x]));
+            return m.has(undefined) || m.size !== arr.length ? null : m;
+        };
+        const [b, l, r] = [base, local, remote].map(index);
+        if (!b || !l || !r) return local;
+        const order = same([...l.keys()], [...b.keys()]) ? [...r.keys(), ...l.keys()] : [...l.keys(), ...r.keys()];
+        const out = [];
+        new Set(order).forEach(k => {
+            const inBase = b.has(k);
+            if (inBase && (!l.has(k) || !r.has(k))) return; // alguien lo quitó
+            out.push(l.has(k) && r.has(k) ? mergeEventValue(b.get(k), l.get(k), r.get(k)) : (l.get(k) || r.get(k)));
+        });
+        return out;
+    }
+
+    const sl = mergeStructure(key, local), sr = mergeStructure(key, remote);
+    if (sl !== sr) return sl === mergeStructure(key, base) ? remote : (sr === mergeStructure(key, base) ? local : remote);
+
+    const out = {};
+    new Set([...Object.keys(remote), ...Object.keys(local)]).forEach(k => {
+        const v = mergeEventValue(base[k], local[k], remote[k], k);
+        if (v !== undefined) out[k] = v;
+    });
+    return out;
+}
+
+// Dibuja el panel de torneos si quedó atrasado, salvo que se esté escribiendo en él
+function refreshStaleTournament() {
+    if (!tournamentViewStale || !isViewOpen('view-tournaments') || isEditingIn('view-tournaments')) return;
+    tournamentViewStale = false;
+    renderTournamentAdmin();
+    syncTournamentSetupUI();
 }
 
 // Se llama cuando el evento se elimina o se archiva en este navegador
@@ -404,6 +573,7 @@ function markEventRemovedLocally() {
     eventRev++;
     eventDirty = false;
     lastSyncedJson = null;
+    serverRev = 0;
 }
 
 // Un evento válido siempre trae título y estado
@@ -427,6 +597,7 @@ async function fetchActiveEventFromDB() {
         if (res.status === 404 || res.status === 204) {
             state.activeEvent = null;
             lastSyncedJson = null;
+            serverRev = 0;
             persistActiveEventLocal();
             return;
         }
@@ -442,6 +613,8 @@ async function fetchActiveEventFromDB() {
         }
 
         if (isValidEvent(data)) {
+            serverRev = data._rev || null;
+            delete data._rev;
             if (state.activeEvent && state.activeEvent.historyStates && state.activeEvent.id === data.id) {
                 data.historyStates = state.activeEvent.historyStates;
             }
@@ -451,6 +624,7 @@ async function fetchActiveEventFromDB() {
             // null, {} o respuesta sin evento = fue eliminado: todos (también admin/mod) lo dejan de ver
             state.activeEvent = null;
             lastSyncedJson = null;
+            serverRev = 0;
         }
         persistActiveEventLocal();
     } catch (err) {
@@ -458,7 +632,14 @@ async function fetchActiveEventFromDB() {
     }
 }
 
+// Estado del torneo justo después de cada paso (para que "Retroceder" deshaga solo ese paso)
+const undoAfter = new WeakMap();
+
 function saveState() {
+    const steps = state.activeEvent && state.activeEvent.historyStates;
+    const lastStep = steps && steps[steps.length - 1];
+    if (lastStep && !undoAfter.has(lastStep)) undoAfter.set(lastStep, eventPayloadJson(state.activeEvent));
+
     try {
         localStorage.setItem('uh_clans', JSON.stringify(state.clans));
 
@@ -955,16 +1136,15 @@ async function refreshEverything() {
     if (isViewOpen('view-event-history')) renderEventHistory();
     if (isViewOpen('view-live')) renderLiveView();
     if (isViewOpen('view-events') && eventChanged) renderUserEventsView(true);
-    if (isViewOpen('view-tournaments') && eventChanged && !isEditingIn('view-tournaments')) {
-        renderTournamentAdmin();
-        syncTournamentSetupUI();
-    }
+    if (eventChanged) tournamentViewStale = true;
+    refreshStaleTournament();
     if (isViewOpen('view-admin') && !isEditingIn('view-admin')) renderAdminPanel();
     if (isViewOpen('view-profile-card') && typeof renderProfileCard === 'function') renderProfileCard();
 }
 
 async function syncTick() {
     if (syncBusy || document.hidden) return;
+    refreshStaleTournament();
     syncBusy = true;
     try {
         const res = await fetch(`${API_BASE}/sync`, { cache: 'no-store' });
@@ -1092,7 +1272,11 @@ async function fetchUsers() {
 }
 
 // LÓGICA DE TORNEO SUIZO Y PLAYOFFS
-let tempParticipants = [];
+// Los inscritos se guardan en el propio torneo: todos los moderadores ven y editan la misma lista
+function swissSetupEvent() {
+    const evt = state.activeEvent;
+    return evt && (!evt.type || evt.type === 'SWISS') && evt.status === 'SETUP' ? evt : null;
+}
 
 function populateRegisteredUsersSelect() {
     const registeredOnly = state.users.filter(u => (u.nickname || u.name || '').toLowerCase() !== 'admin');
@@ -1143,7 +1327,6 @@ async function startNewEvent() {
         historyStates: []
     };
 
-    tempParticipants = [];
     saveState();
     
     document.getElementById('event-registration-area').classList.remove('hidden');
@@ -1173,15 +1356,16 @@ function addRegisteredPlayerToEvent() {
     if (!userId) return;
 
     const user = state.users.find(u => String(u.id) === String(userId));
-    if (!user) return;
+    const evt = swissSetupEvent();
+    if (!user || !evt) return;
 
     const uname = user.nickname || user.name;
-    if (tempParticipants.some(p => p.name === uname)) {
+    if (evt.participants.some(p => p.name === uname)) {
         alert("El usuario ya está inscrito.");
         return;
     }
 
-    tempParticipants.push({
+    evt.participants.push({
         id: `usr-${user.id}`,
         name: uname,
         avatar: user.avatar || 'https://i.imgur.com/6VBx3io.png',
@@ -1190,19 +1374,22 @@ function addRegisteredPlayerToEvent() {
         playedAgainst: []
     });
 
+    saveState();
     renderParticipantsBadges();
 }
 
 function addBotToEvent() {
+    const evt = swissSetupEvent();
+    if (!evt) return;
     const botInput = document.getElementById('bot-name-input');
-    const name = botInput.value.trim() || `Bot_${tempParticipants.length + 1}`;
+    const name = botInput.value.trim() || `Bot_${evt.participants.length + 1}`;
 
-    if (tempParticipants.some(p => p.name === name)) {
+    if (evt.participants.some(p => p.name === name)) {
         alert("Ya existe un participante o bot con ese nombre.");
         return;
     }
 
-    tempParticipants.push({
+    evt.participants.push({
         id: `bot-${Date.now()}-${Math.floor(Math.random()*10000)}`,
         name: name,
         avatar: '🤖',
@@ -1212,11 +1399,15 @@ function addBotToEvent() {
     });
 
     botInput.value = '';
+    saveState();
     renderParticipantsBadges();
 }
 
 function removeParticipantFromSetup(id) {
-    tempParticipants = tempParticipants.filter(p => String(p.id) !== String(id));
+    const evt = swissSetupEvent();
+    if (!evt) return;
+    evt.participants = evt.participants.filter(p => String(p.id) !== String(id));
+    saveState();
     renderParticipantsBadges();
 }
 
@@ -1224,12 +1415,14 @@ function renderParticipantsBadges() {
     const container = document.getElementById('event-participants-badges');
     if (!container) return;
 
-    if (tempParticipants.length === 0) {
+    const evt = swissSetupEvent();
+    const list = evt ? evt.participants.filter(p => p.id !== 'bot-bye') : [];
+    if (list.length === 0) {
         container.innerHTML = `<span class="text-xs text-slate-500 italic">No hay inscritos aún.</span>`;
         return;
     }
 
-    container.innerHTML = tempParticipants.map(p => `
+    container.innerHTML = list.map(p => `
         <span class="inline-flex items-center space-x-2 px-3 py-1 rounded-xl bg-wine-900 border border-wine-700 text-xs text-white">
             ${p.isBot ? '🤖' : `<img src="${escapeHtml(p.avatar)}" class="w-4 h-4 rounded-full object-cover">`}
             <span class="font-bold">${escapeHtml(p.name)}</span>
@@ -1271,7 +1464,14 @@ function undoTournamentStep() {
     }
 
     const prev = evt.historyStates.pop();
-    Object.assign(evt, prev);
+    const after = undoAfter.get(prev);
+    if (after) {
+        // Deshace solo este paso y conserva lo que otros moderadores hicieron después
+        const base = JSON.parse(after);
+        applyMergedEvent(mergeEventValue(base, { ...base, ...prev }, JSON.parse(eventPayloadJson(evt))));
+    } else {
+        Object.assign(evt, prev);
+    }
 
     saveState();
     refreshTournamentViews();
@@ -1455,13 +1655,14 @@ function getRandomSong() {
 }
 
 function generateFirstSwissRound() {
-    if (tempParticipants.length < 2) {
+    const evt = swissSetupEvent();
+    if (!evt) return;
+    if (evt.participants.length < 2) {
         alert("Se necesitan al menos 2 participantes para iniciar.");
         return;
     }
 
     saveHistoryState();
-    state.activeEvent.participants = JSON.parse(JSON.stringify(tempParticipants));
     state.activeEvent.status = 'SWISS';
     state.activeEvent.currentRound = 1;
     state.activeEvent.swissRounds = [];
@@ -1661,16 +1862,16 @@ async function reshuffleSwissRound() {
 
 // "Mezclar inscritos" antes de empezar: cambia el orden de la lista (la ronda 1 empareja 1º vs 2º, 3º vs 4º...)
 function shuffleSwissParticipants() {
-    if (!state.activeEvent || state.activeEvent.status !== 'SETUP') {
+    const evt = swissSetupEvent();
+    if (!evt) {
         alert('Primero crea el evento e inscribe a los participantes.');
         return;
     }
-    if (tempParticipants.length < 2) {
+    if (evt.participants.length < 2) {
         alert('Inscribe al menos 2 participantes para mezclar.');
         return;
     }
-    tempParticipants = shuffleArray(tempParticipants);
-    state.activeEvent.participants = JSON.parse(JSON.stringify(tempParticipants));
+    evt.participants = shuffleArray(evt.participants);
     saveState();
     renderParticipantsBadges();
     showToast('Inscritos mezclados. La Ronda 1 emparejará en este nuevo orden.', 'success');
@@ -1996,7 +2197,14 @@ function setPlayoffWinner(roundIdx, matchIdx, winnerId) {
 async function finishAndSaveEvent() {
     if (!state.activeEvent) return;
     if (!await confirmDialog("¿Deseas finalizar y guardar este torneo en el Historial de Eventos?", { confirmText: 'Finalizar y guardar' })) return;
-    if (!state.activeEvent) return;
+    // Se guarda la última versión, con lo que hayan marcado los demás moderadores
+    if (eventDirty) await pushActiveEvent();
+    await fetchActiveEventFromDB();
+    if (!state.activeEvent) {
+        refreshTournamentViews();
+        alert('Este torneo ya fue finalizado o eliminado por otro moderador.');
+        return;
+    }
 
     // Se guarda sin el historial de "Retroceder"
     const copy = JSON.parse(JSON.stringify(state.activeEvent));
@@ -2600,12 +2808,7 @@ function syncDirectUI() {
     if (isDirect && directUiLoadedFor !== evt.id) {
         directUiLoadedFor = evt.id;
         setDirectLower(!!evt.hasLower);
-        const up = document.getElementById('direct-song-list-input');
-        const lo = document.getElementById('direct-lower-song-list-input');
         const ti = document.getElementById('direct-title-input');
-        if (up) up.value = (evt.songPool || []).join('\n');
-        if (lo) lo.value = (evt.lowerSongPool || []).join('\n');
-        fillModeForm('direct', evt);
         if (ti && !ti.value) ti.value = evt.title;
     }
 
@@ -3811,10 +4014,7 @@ function syncScoreUI() {
     if (isScore && scoreUiLoadedFor !== evt.id) {
         scoreUiLoadedFor = evt.id;
         const ti = document.getElementById('score-title-input');
-        const so = document.getElementById('score-song-list-input');
         if (ti && !ti.value) ti.value = evt.title;
-        if (so) so.value = (evt.songPool || []).join('\n');
-        fillModeForm('score', evt);
         scoreModeSelected = scoreMode(evt);
         applyScoreModeUI(scoreModeSelected);
         fillBeatConfigForm(beatConfig(evt));
@@ -6341,10 +6541,6 @@ document.addEventListener('DOMContentLoaded', () => {
     fetchUsers().then(() => { renderPublicTiers(); renderHomeStats(); });
     fetchActiveEventFromDB().then(() => {
         renderHomeStats();
-        if (state.activeEvent && document.getElementById('event-song-list-input')) {
-            document.getElementById('event-song-list-input').value = (state.activeEvent.songPool || []).join('\n');
-            if (!state.activeEvent.type || state.activeEvent.type === 'SWISS') fillModeForm('event', state.activeEvent);
-        }
     });
     navigateTo('view-home');
     startCarouselTimer();
