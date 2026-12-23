@@ -436,17 +436,6 @@ button.bg-wine-700:hover, button.bg-amber-600:hover, button.bg-green-700:hover {
     #swiss-admin-container .flex.space-x-2 { flex-wrap: wrap; gap: 0.5rem; }
     #swiss-admin-container .flex.space-x-2 > * { margin-left: 0 !important; }
 
-    /* Enfrentamientos apilados */
-    #swiss-admin-container div:has(> .w-5\/12) {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 0.5rem;
-    }
-    #swiss-admin-container .w-5\/12 { width: 100%; }
-    #swiss-admin-container div:has(> .w-5\/12) > .text-center,
-    #swiss-admin-container div:has(> .w-5\/12) > .px-2 { text-align: center; }
-    #swiss-admin-container .justify-end { justify-content: flex-start; }
-
     /* Banner de canción del admin */
     #swiss-admin-container .border-amber-500\/80 {
         flex-direction: column;
@@ -957,19 +946,6 @@ button.bg-wine-700:hover, button.bg-amber-600:hover, button.bg-green-700:hover {
     white-space: nowrap;
 }
 .chip-pts { display: block; font-size: 0.68rem; color: var(--muted); }
-
-/* ==========================================================================
-   14. BRACKET: LÍNEAS CONECTORAS
-   ========================================================================== */
-.bracket-lines {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    overflow: visible;
-    filter: none;
-    opacity: 0.6;
-}
 
 /* ==========================================================================
    15. SORTEO DE CANCIÓN (RULETA)
@@ -2697,3 +2673,38 @@ button.bg-amber-600:hover, button.bg-amber-700:hover { background: #3a2229 !impo
 }
 .bk-pick:hover { color: #fff; background: #15803d; border-color: #15803d; }
 .bk-pick.on { color: #fff; background: #16a34a; border-color: #16a34a; }
+
+/* ==========================================================================
+   SUIZO: CUADRO COMPACTO DE VERSUS + TABLA EDITABLE
+   ========================================================================== */
+.sw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 6px; }
+.sw-grid-view { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.sw-match {
+    display: grid; grid-template-columns: 20px minmax(0, 1fr) auto minmax(0, 1fr); align-items: center;
+    height: 34px; border: 1px solid var(--border-strong); border-radius: 6px; overflow: hidden;
+    background: var(--surface-2);
+}
+.sw-num { font-size: 10px; font-weight: 700; text-align: center; color: var(--subtle); }
+.sw-vs { padding: 0 5px; font-size: 10px; font-weight: 800; color: var(--gold-2); }
+.sw-side {
+    height: 100%; min-width: 0; display: flex; align-items: center; gap: 5px; padding: 0 5px;
+    font-size: 12px; color: var(--text-2);
+}
+.sw-side-b { flex-direction: row-reverse; }
+.sw-side-b .bk-name { text-align: right; }
+.sw-tag { flex-shrink: 0; font-size: 10px; font-weight: 800; color: var(--accent); }
+.sw-side-b .sw-tag { color: #60a5fa; }
+.sw-av { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.sw-win { background: rgba(16, 185, 129, 0.14); color: #6ee7b7; }
+.sw-lose { opacity: 0.5; }
+.sw-pick { width: 24px; height: 22px; font-size: 11px; }
+
+.sw-input {
+    width: 4.2rem; padding: 0.25rem 0.3rem; text-align: center; font-size: 12px; font-weight: 700;
+    color: var(--text-2); background: var(--input); border: 1px solid var(--border-strong); border-radius: 6px;
+}
+.sw-input-points { color: var(--gold-2); }
+.sw-input:focus { outline: none; border-color: var(--gold); }
+.sw-reset { font-size: 10px; font-weight: 700; color: var(--gold-2); white-space: nowrap; }
+.sw-reset:hover { text-decoration: underline; }
+.po-lower { margin-top: 0.5rem; }

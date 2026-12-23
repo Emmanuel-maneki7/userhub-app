@@ -1251,7 +1251,8 @@ function saveHistoryState() {
         swissRounds: state.activeEvent.swissRounds,
         leaderboard: state.activeEvent.leaderboard,
         playoffs: state.activeEvent.playoffs,
-        direct: state.activeEvent.direct,
+        direct: state.activeEvent.direct || null,
+        adjust: state.activeEvent.adjust || null,
         rooms: state.activeEvent.rooms,
         scoreRounds: state.activeEvent.scoreRounds,
         totalRounds: state.activeEvent.totalRounds,
@@ -1413,10 +1414,6 @@ function modeLineHTML(mode, opts = {}) {
     return `<span class="mode-line"><i class="ph-fill ph-game-controller"></i> Modo: <b>${escapeHtml(mode)}</b>${reroll}</span>`;
 }
 
-function modeChipHTML(mode) {
-    return mode ? `<span class="mode-chip"><i class="ph-fill ph-game-controller"></i> ${escapeHtml(mode)}</span>` : '';
-}
-
 function reRollRoundMode(roundIndex) {
     const evt = state.activeEvent;
     const r = evt && evt.swissRounds && evt.swissRounds[roundIndex];
@@ -1429,7 +1426,7 @@ function reRollRoundMode(roundIndex) {
 
 function rerollDirectMode(group, idx) {
     const evt = state.activeEvent;
-    if (!evt || evt.type !== 'DIRECT' || !evt.direct) return;
+    if (!evt || !evt.direct) return;
     const d = evt.direct;
     const r = group === 'U' ? d.upper[idx] : group === 'L' ? d.lower[idx] : group === 'GF' ? d.gf : d.gfReset;
     if (!r) return;
@@ -1732,6 +1729,8 @@ function setMatchWinner(roundIndex, matchIndex, winnerId, customPoints = 3) {
     refreshTournamentViews();
 }
 
+const STANDING_FIELDS = ['points', 'wins', 'losses'];
+
 function updateLeaderboard() {
     const evt = state.activeEvent;
     const scores = {};
@@ -1753,9 +1752,65 @@ function updateLeaderboard() {
         });
     });
 
+    // Ajustes hechos a mano por el admin (se suman a los resultados de las rondas)
+    Object.entries(evt.adjust || {}).forEach(([id, a]) => {
+        if (!scores[id]) return;
+        STANDING_FIELDS.forEach(f => { scores[id][f] += a[f] || 0; });
+    });
+
     evt.leaderboard = Object.values(scores)
         .filter(s => s.participant.id !== 'bot-bye')
         .sort((a, b) => b.points - a.points || b.wins - a.wins);
+}
+
+// El admin escribe el total que quiere ver; se guarda solo la diferencia, así los
+// resultados de las siguientes rondas se siguen sumando con normalidad.
+function setSwissStanding(playerId, field, value) {
+    const evt = state.activeEvent;
+    if (!evt || evt.status !== 'SWISS' || !STANDING_FIELDS.includes(field)) return;
+    const id = String(playerId);
+    const item = evt.leaderboard.find(i => String(i.participant.id) === id);
+    const n = Math.min(9999, Math.max(0, parseInt(value, 10)));
+    if (!item || Number.isNaN(n) || n === item[field]) {
+        refreshSwissStandings();
+        return;
+    }
+
+    saveHistoryState();
+    const all = evt.adjust || (evt.adjust = {});
+    const a = all[id] || (all[id] = { points: 0, wins: 0, losses: 0 });
+    a[field] += n - item[field];
+    if (STANDING_FIELDS.every(f => !a[f])) delete all[id];
+
+    updateLeaderboard();
+    saveState();
+    refreshSwissStandings();
+}
+
+// Quita los ajustes manuales de un jugador: vuelve a lo ganado en las rondas
+function resetSwissStanding(playerId) {
+    const evt = state.activeEvent;
+    if (!evt || !evt.adjust || !evt.adjust[playerId]) return;
+    saveHistoryState();
+    delete evt.adjust[playerId];
+    updateLeaderboard();
+    saveState();
+    refreshSwissStandings();
+}
+
+// Solo redibuja las filas (no los botones) y conserva la casilla en la que se está escribiendo
+function refreshSwissStandings() {
+    setTimeout(() => {
+        const body = document.getElementById('swiss-standings-body');
+        if (body && state.activeEvent) {
+            const act = document.activeElement;
+            const key = act && body.contains(act) ? act.dataset.k : null;
+            body.innerHTML = swissEditRowsHTML(state.activeEvent);
+            const next = key && Array.from(body.querySelectorAll('input')).find(i => i.dataset.k === key);
+            if (next) { next.focus(); next.select(); }
+        }
+        renderUserEventsView(true);
+    }, 0);
 }
 
 function registerPlayedAgainst(roundObj) {
@@ -1817,46 +1872,75 @@ function addExtraSwissRound() {
     refreshTournamentViews();
 }
 
+// Pregunta cuántos clasifican y si habrá Lower Bracket. Devuelve null si se cancela.
+function askPlayoffOptions(total) {
+    return new Promise(resolve => {
+        const def = Math.min(total, total >= 8 ? 8 : 4);
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.innerHTML = `
+            <form class="modal-box" role="dialog" aria-modal="true">
+                <div class="modal-icon"><i class="ph-bold ph-trophy"></i></div>
+                <h3>Crear PlayOffs</h3>
+                <p>¿Cuántos clasifican? Pasan los primeros de la tabla (hay ${total} jugadores).</p>
+                <input class="modal-input" type="number" min="2" max="${total}" step="1" value="${def}" required aria-label="Clasificados">
+                <p>¿Habrá Lower Bracket?</p>
+                <div class="seg-toggle po-lower" role="group" aria-label="Lower Bracket">
+                    <button type="button" data-lower="0" class="active">Sin Lower</button>
+                    <button type="button" data-lower="1">Con Lower</button>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="modal-btn modal-cancel">Cancelar</button>
+                    <button type="submit" class="modal-btn modal-ok">Crear PlayOffs</button>
+                </div>
+            </form>`;
+        const input = overlay.querySelector('input');
+        let hasLower = false;
+        const setLower = (v) => {
+            hasLower = v;
+            overlay.querySelectorAll('[data-lower]').forEach(b => b.classList.toggle('active', (b.dataset.lower === '1') === v));
+            input.min = v ? 3 : 2; // la doble eliminación necesita al menos 3
+        };
+        const onKey = (e) => { if (e.key === 'Escape') close(null); };
+        const close = (val) => {
+            document.removeEventListener('keydown', onKey);
+            overlay.classList.add('closing');
+            setTimeout(() => overlay.remove(), 150);
+            resolve(val);
+        };
+        overlay.querySelectorAll('[data-lower]').forEach(b => { b.onclick = () => setLower(b.dataset.lower === '1'); });
+        overlay.querySelector('.modal-cancel').onclick = () => close(null);
+        overlay.addEventListener('mousedown', e => { if (e.target === overlay) close(null); });
+        overlay.querySelector('form').addEventListener('submit', e => {
+            e.preventDefault();
+            close({ topCount: parseInt(input.value, 10), hasLower });
+        });
+        document.addEventListener('keydown', onKey);
+        document.body.appendChild(overlay);
+        input.focus();
+        input.select();
+    });
+}
+
+// Los PlayOffs del suizo usan el mismo bracket que el Play Off Directo (evt.direct)
 async function createPlayoffs() {
-    const answer = await promptDialog("¿Cuántos clasificados deseas en los PlayOffs? (Ej: 4 u 8)", "4", { title: 'Crear PlayOffs', type: 'number' });
-    if (answer === null) return;
+    if (!state.activeEvent) return;
+    const opts = await askPlayoffOptions(state.activeEvent.leaderboard.length);
     const evt = state.activeEvent;
-    if (!evt) return;
-    const topCount = parseInt(answer, 10) || 4;
+    if (!opts || !evt || evt.status !== 'SWISS') return;
 
     saveHistoryState();
     updateLeaderboard();
 
-    const qualified = evt.leaderboard.slice(0, topCount).map(item => item.participant);
-
-    for (let i = qualified.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [qualified[i], qualified[j]] = [qualified[j], qualified[i]];
-    }
-
-    const roundMatches = [];
-    for (let i = 0; i < qualified.length; i += 2) {
-        roundMatches.push({
-            matchId: `po-1-${i}`,
-            playerA: qualified[i],
-            playerB: qualified[i + 1] || null,
-            winnerId: qualified[i + 1] ? null : String(qualified[i].id)
-        });
-    }
-
-    const firstName = qualified.length <= 2 ? 'GRAN FINAL' : (qualified.length <= 4 ? 'SEMIFINAL' : 'ELIMINATORIAS');
-
-    evt.playoffs = {
-        topCount,
-        rounds: [{ roundName: firstName, matches: roundMatches, currentSong: getRandomSong(), gameMode: pickMode(evt) }],
-        champion: null
-    };
-
-    evt.status = 'PLAYOFFS';
+    const qualifiedIds = evt.leaderboard.slice(0, opts.topCount).map(item => String(item.participant.id));
+    evt.playoffs = { topCount: qualifiedIds.length, hasLower: opts.hasLower, qualifiedIds };
+    evt.direct = buildDirectBracket(evt, null);
+    recomputeDirect(evt);
     saveState();
     refreshTournamentViews();
 }
 
+// Torneos suizos creados antes de unificar el bracket (guardan playoffs.rounds)
 function setPlayoffWinner(roundIdx, matchIdx, winnerId) {
     const evt = state.activeEvent;
     const po = evt && evt.playoffs;
@@ -2062,8 +2146,11 @@ const lSrc = (br, r, m) => ({ t: 'L', br, r, m });
 
 // Construye el bracket completo con los enfrentamientos de la primera ronda al azar
 function buildDirectBracket(evt, prev) {
-    const hasLower = !!evt.hasLower;
-    const players = shuffleArray(evt.participants.filter(p => !isBye(p)))
+    // En el suizo solo juegan los clasificados; en el Play Off Directo, todos los inscritos
+    const po = evt.type === 'DIRECT' ? null : evt.playoffs;
+    const hasLower = !!(po ? po.hasLower : evt.hasLower);
+    const entrants = po ? evt.participants.filter(p => po.qualifiedIds.includes(String(p.id))) : evt.participants;
+    const players = shuffleArray(entrants.filter(p => !isBye(p)))
         .map(p => ({ id: p.id, name: p.name, avatar: p.avatar, isBot: !!p.isBot }));
 
     const N = players.length;
@@ -2245,7 +2332,7 @@ function getEventChampion(e) {
     if (!e) return null;
     if (e.type === 'DIRECT') return (e.direct && e.direct.champion) || null;
     if (e.type === 'SCORE') return (e.winners && e.winners[0]) || null;
-    return (e.playoffs && e.playoffs.champion) || null;
+    return (e.playoffs && (e.playoffs.champion || (e.direct && e.direct.champion))) || null;
 }
 
 // ---------------------------------------------------------------------
@@ -2440,7 +2527,7 @@ function generateDirectBracketAction() {
 
 async function reshuffleDirectBracket() {
     let evt = state.activeEvent;
-    if (!evt || evt.type !== 'DIRECT' || !evt.direct) return;
+    if (!evt || !evt.direct) return;
 
     if (hasDirectResults(evt.direct)) {
         const ok = await confirmDialog(
@@ -2451,7 +2538,7 @@ async function reshuffleDirectBracket() {
     }
 
     evt = state.activeEvent;
-    if (!evt || evt.type !== 'DIRECT') return;
+    if (!evt || !evt.direct) return;
 
     saveHistoryState();
     evt.direct = buildDirectBracket(evt, evt.direct); // conserva las canciones ya sorteadas
@@ -2462,8 +2549,9 @@ async function reshuffleDirectBracket() {
 }
 
 function setDirectWinner(group, r, mi, playerId) {
+    if (group === 'PO') return setPlayoffWinner(r - 1, mi, playerId); // formato antiguo
     const evt = state.activeEvent;
-    if (!evt || evt.type !== 'DIRECT' || !evt.direct) return;
+    if (!evt || !evt.direct) return;
     const m = findDirectMatch(evt.direct, group, r, mi);
     if (!m) return;
 
@@ -2477,7 +2565,7 @@ function setDirectWinner(group, r, mi, playerId) {
 
 function rerollDirectSong(group, idx) {
     const evt = state.activeEvent;
-    if (!evt || evt.type !== 'DIRECT' || !evt.direct) return;
+    if (!evt || !evt.direct) return;
     const d = evt.direct;
 
     let roundObj = null;
@@ -2584,7 +2672,7 @@ function directRoundHTML(round, group, idx, isAdmin) {
                 <div class="bk-song" title="${showSong && round.song ? escapeHtml(round.song) : ''}">${showSong && round.song ? '🎵 ' + escapeHtml(round.song) : '&nbsp;'}</div>
                 <div class="bk-line2">
                     ${showSong && round.gameMode ? `<span class="bk-mode" title="${escapeHtml(round.gameMode)}">🎮 ${escapeHtml(round.gameMode)}</span>` : ''}
-                    ${isAdmin ? `
+                    ${isAdmin && group !== 'PO' ? `
                         <button onclick="rerollDirectSong('${group}', ${idx})" class="bk-tool" title="Re-sortear canción">🔀</button>
                         ${round.gameMode ? `<button onclick="rerollDirectMode('${group}', ${idx})" class="bk-tool" title="Re-sortear modo">🎮</button>` : ''}
                     ` : ''}
@@ -2733,7 +2821,7 @@ function renderDirectBracketHTML(evt, isAdmin) {
     const d = evt.direct;
     if (!d) return '';
 
-    const upperHTML = d.upper.map((rd, i) => directRoundHTML(rd, 'U', i, isAdmin)).join('');
+    const upperHTML = d.upper.map((rd, i) => directRoundHTML(rd, d.legacy ? 'PO' : 'U', i, isAdmin)).join('');
     const lowerHTML = d.hasLower ? d.lower.map((rd, i) => directRoundHTML(rd, 'L', i, isAdmin)).join('') : '';
     const finalsHTML = d.gf
         ? directRoundHTML(d.gf, 'GF', 0, isAdmin) + (d.gfReset ? directRoundHTML(d.gfReset, 'GR', 0, isAdmin) : '')
@@ -4178,13 +4266,73 @@ function renderLiveBanner() {
     }
 }
 
+// Versus de una ronda del suizo: cuadro compacto (A vs B) en varias columnas
+function swissMatchesHTML(round, roundIdx, isAdmin) {
+    const side = (p, m, idx, letter) => {
+        const bye = !p || p.id === 'bot-bye';
+        const isWin = !!p && !!m.winnerId && String(m.winnerId) === String(p.id);
+        const cls = isWin ? 'sw-win' : (m.winnerId ? 'sw-lose' : '');
+        const name = bye ? 'LIBRE' : p.name;
+        const avatar = bye ? '' : (p.isBot
+            ? '<span class="bk-bot">🤖</span>'
+            : `<img src="${escapeHtml(p.avatar || '')}" class="sw-av" alt="">`);
+        return `
+            <div class="sw-side sw-side-${letter.toLowerCase()} ${cls}">
+                <span class="sw-tag">${letter}</span>
+                ${avatar}
+                <span class="bk-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+                ${isAdmin && !bye
+                    ? `<button onclick="setMatchWinner(${roundIdx}, ${idx}, '${p.id}')" class="bk-pick sw-pick ${isWin ? 'on' : ''}" title="${isWin ? 'Quitar ganador' : 'Elegir ganador'}">✔</button>`
+                    : (isWin ? '<span class="bk-tick">✔</span>' : '')}
+            </div>`;
+    };
+    return `
+        <div class="sw-grid ${isAdmin ? '' : 'sw-grid-view'}">
+            ${round.matches.map((m, idx) => `
+                <div class="sw-match">
+                    <span class="sw-num">${idx + 1}</span>
+                    ${side(m.playerA, m, idx, 'A')}
+                    <span class="sw-vs">VS</span>
+                    ${side(m.playerB, m, idx, 'B')}
+                </div>
+            `).join('')}
+        </div>`;
+}
+
+// Filas de la tabla de posiciones con puntos, victorias y derrotas editables (admin)
+function swissEditRowsHTML(evt) {
+    return evt.leaderboard.map((item, idx) => {
+        const p = item.participant;
+        const cell = (field, label) => `
+            <td class="py-1 text-center">
+                <input type="number" min="0" max="9999" step="1" value="${item[field]}" data-k="${p.id}:${field}"
+                    aria-label="${label} de ${escapeHtml(p.name)}" class="sw-input sw-input-${field}"
+                    onkeydown="if (event.key === 'Enter') this.blur()"
+                    onchange="setSwissStanding('${p.id}', '${field}', this.value)">
+            </td>`;
+        return `
+            <tr>
+                <td class="py-1 font-bold text-wine-400">#${idx + 1}</td>
+                <td class="py-1">
+                    <div class="flex items-center space-x-2">
+                        ${p.isBot ? '🤖' : `<img src="${escapeHtml(p.avatar)}" class="w-5 h-5 rounded-full object-cover">`}
+                        <span class="font-bold text-white">${escapeHtml(p.name)}</span>
+                        ${evt.adjust && evt.adjust[p.id] ? `<button onclick="resetSwissStanding('${p.id}')" class="sw-reset" title="Quitar los cambios hechos a mano">Editado ↺</button>` : ''}
+                    </div>
+                </td>
+                ${cell('points', 'Puntos')}${cell('wins', 'Victorias')}${cell('losses', 'Derrotas')}
+            </tr>`;
+    }).join('');
+}
+
 // Tabla de posiciones del sistema suizo (se mantiene visible en PlayOffs y al finalizar)
 function swissStandingsHTML(evt) {
     if (!evt || !evt.leaderboard || evt.leaderboard.length === 0) return '';
 
     const qualified = new Set();
     if (evt.playoffs && evt.playoffs.topCount) {
-        evt.leaderboard.slice(0, evt.playoffs.topCount).forEach(item => qualified.add(String(item.participant.id)));
+        (evt.playoffs.qualifiedIds || evt.leaderboard.slice(0, evt.playoffs.topCount).map(i => String(i.participant.id)))
+            .forEach(id => qualified.add(id));
     }
     const roundsPlayed = (evt.swissRounds || []).length;
 
@@ -4306,43 +4454,7 @@ function renderTournamentAdmin() {
                 </div>
             ` : ''}
 
-            <div class="bg-[#0c0c0e] border border-wine-900 rounded-xl p-4">
-                <div class="grid grid-cols-2 text-center font-bold text-wine-300 text-xs border-b border-wine-900 pb-2 mb-4">
-                    <span>A</span>
-                    <span>B</span>
-                </div>
-
-                <div class="space-y-3">
-                    ${roundObj.matches.map((m, idx) => {
-                        const isWinA = String(m.winnerId) === String(m.playerA.id);
-                        const isWinB = m.playerB && String(m.winnerId) === String(m.playerB.id);
-
-                        return `
-                            <div class="flex items-center justify-between p-3 rounded-xl bg-wine-950/80 border border-wine-900">
-                                <div class="flex items-center space-x-3 w-5/12 ${isWinA ? 'text-green-400 font-extrabold' : (m.winnerId ? 'text-red-500 opacity-60' : 'text-slate-200')}">
-                                    ${m.playerA.isBot ? '<span class="text-lg">🤖</span>' : `<img src="${escapeHtml(m.playerA.avatar)}" class="w-8 h-8 rounded-full object-cover border border-wine-800">`}
-                                    <span class="text-xs truncate">${escapeHtml(m.playerA.name)}</span>
-                                    <button onclick="setMatchWinner(${state.activeEvent.currentRound - 1}, ${idx}, '${m.playerA.id}')" class="px-2 py-1 rounded ${isWinA ? 'bg-green-600 text-white' : 'bg-green-950 border border-green-800 text-green-400 hover:bg-green-900'} text-xs font-semibold">
-                                        ✔️ Ganador
-                                    </button>
-                                </div>
-
-                                <div class="text-xs font-black text-wine-400 px-2">VS</div>
-
-                                <div class="flex items-center justify-end space-x-3 w-5/12 ${isWinB ? 'text-green-400 font-extrabold' : (m.winnerId ? 'text-red-500 opacity-60' : 'text-slate-200')}">
-                                    ${m.playerB ? `
-                                        <button onclick="setMatchWinner(${state.activeEvent.currentRound - 1}, ${idx}, '${m.playerB.id}')" class="px-2 py-1 rounded ${isWinB ? 'bg-green-600 text-white' : 'bg-green-950 border border-green-800 text-green-400 hover:bg-green-900'} text-xs font-semibold">
-                                            ✔️ Ganador
-                                        </button>
-                                        <span class="text-xs truncate">${escapeHtml(m.playerB.name)}</span>
-                                        ${m.playerB.isBot ? '<span class="text-lg">🤖</span>' : `<img src="${escapeHtml(m.playerB.avatar)}" class="w-8 h-8 rounded-full object-cover border border-wine-800">`}
-                                    ` : '<span class="text-xs text-slate-500 italic">LIBRE</span>'}
-                                </div>
-                            </div>
-                        `;
-                    }).join('')}
-                </div>
-            </div>
+            ${swissMatchesHTML(roundObj, state.activeEvent.currentRound - 1, true)}
 
             <div class="bg-[#0c0c0e] border border-wine-900 rounded-xl p-4">
                 <div class="flex items-center justify-between border-b border-wine-900 pb-2 mb-3">
@@ -4352,36 +4464,30 @@ function renderTournamentAdmin() {
                     </button>
                 </div>
 
+                <p class="text-[11px] text-slate-500 mb-2">Escribe el total de puntos, victorias o derrotas para corregirlo. Cada casilla es independiente: cambiar victorias no cambia los puntos.</p>
+                <div class="overflow-x-auto">
                 <table class="w-full text-left text-xs text-slate-300">
                     <thead class="text-wine-400 uppercase border-b border-wine-900/60">
                         <tr>
                             <th class="py-2">Puesto</th>
                             <th class="py-2">Jugador</th>
                             <th class="py-2 text-center">Puntos</th>
-                            <th class="py-2 text-center">G / P</th>
+                            <th class="py-2 text-center">Victorias</th>
+                            <th class="py-2 text-center">Derrotas</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-wine-900/40">
-                        ${state.activeEvent.leaderboard.map((item, idx) => `
-                            <tr>
-                                <td class="py-2 font-bold text-wine-400">#${idx + 1}</td>
-                                <td class="py-2 flex items-center space-x-2">
-                                    ${item.participant.isBot ? '🤖' : `<img src="${escapeHtml(item.participant.avatar)}" class="w-5 h-5 rounded-full object-cover">`}
-                                    <span class="font-bold text-white">${escapeHtml(item.participant.name)}</span>
-                                </td>
-                                <td class="py-2 text-center font-extrabold text-amber-400">${item.points} pts</td>
-                                <td class="py-2 text-center text-slate-400">${item.wins}V / ${item.losses}D</td>
-                            </tr>
-                        `).join('')}
+                    <tbody id="swiss-standings-body" class="divide-y divide-wine-900/40">
+                        ${swissEditRowsHTML(state.activeEvent)}
                     </tbody>
                 </table>
+                </div>
             </div>
         `;
         spinSongIfChanged('swiss-admin-container', songKeyFor(state.activeEvent, roundObj), roundObj.currentSong);
     }
 
     if (state.activeEvent.status === 'PLAYOFFS' || state.activeEvent.status === 'FINISHED') {
-        const po = state.activeEvent.playoffs;
+        const evt = state.activeEvent;
 
         swissBox.innerHTML = `
             <div class="flex items-center justify-between bg-wine-900/40 p-4 rounded-xl border border-wine-800">
@@ -4393,6 +4499,11 @@ function renderTournamentAdmin() {
                     <button onclick="undoTournamentStep()" class="px-3 py-1.5 bg-amber-950 hover:bg-amber-900 text-amber-300 rounded-lg text-xs font-bold border border-amber-800/60 flex items-center space-x-1">
                         <i class="ph-bold ph-arrow-u-up-left"></i> <span>Retroceder</span>
                     </button>
+                    ${evt.direct ? `
+                        <button onclick="reshuffleDirectBracket()" class="px-3 py-1.5 bg-wine-800 hover:bg-wine-700 text-white rounded-lg text-xs font-bold border border-wine-700 flex items-center space-x-1">
+                            <i class="ph-bold ph-shuffle"></i> <span>Mezclar clasificados</span>
+                        </button>
+                    ` : ''}
                     <button onclick="finishAndSaveEvent()" class="px-4 py-1.5 bg-green-700 hover:bg-green-600 text-white rounded-lg text-xs font-bold shadow-lg">
                         💾 Finalizar y Guardar en Historial
                     </button>
@@ -4402,11 +4513,12 @@ function renderTournamentAdmin() {
                 </div>
             </div>
 
-            ${renderPlayoffsBracketHTML(po, true)}
+            ${directOpenRoundsHTML(evt)}
+
+            ${renderPlayoffsBracketHTML(evt, true)}
 
             ${swissStandingsHTML(state.activeEvent)}
         `;
-        observeBrackets();
     }
     maybeCelebrate(state.activeEvent);
 }
@@ -4476,31 +4588,10 @@ async function renderUserEventsView(skipFetch = false) {
             ` : ''}
 
             ${(evt.status === 'SWISS' && currentSwissRound) ? `
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    <div class="lg:col-span-2 space-y-4">
+                <div class="space-y-6">
+                    <div class="space-y-4">
                         <h4 class="text-sm font-bold text-wine-300 uppercase tracking-wider">Enfrentamientos - Ronda ${evt.currentRound}</h4>
-                        <div class="space-y-3">
-                            ${currentSwissRound.matches.map(m => {
-                                const isWinA = String(m.winnerId) === String(m.playerA.id);
-                                const isWinB = m.playerB && String(m.winnerId) === String(m.playerB.id);
-
-                                return `
-                                    <div class="flex items-center justify-between p-4 rounded-xl bg-[#0c0c0e] border border-wine-900 shadow-lg">
-                                        <div class="flex items-center space-x-3 ${isWinA ? 'text-green-400 font-black' : (m.winnerId ? 'text-red-500/70' : 'text-slate-200')}">
-                                            ${m.playerA.isBot ? '<span class="text-xl">🤖</span>' : `<img src="${escapeHtml(m.playerA.avatar)}" class="w-8 h-8 rounded-full object-cover border border-wine-800">`}
-                                            <span class="text-sm font-bold">${escapeHtml(m.playerA.name)}</span>
-                                        </div>
-
-                                        <div class="text-xs font-black text-wine-500 bg-wine-950 px-3 py-1 rounded-full border border-wine-900">VS</div>
-
-                                        <div class="flex items-center space-x-3 ${isWinB ? 'text-green-400 font-black' : (m.winnerId ? 'text-red-500/70' : 'text-slate-200')}">
-                                            <span class="text-sm font-bold">${escapeHtml(m.playerB ? m.playerB.name : 'BYE')}</span>
-                                            ${m.playerB && m.playerB.isBot ? '<span class="text-xl">🤖</span>' : `<img src="${escapeHtml(m.playerB ? m.playerB.avatar : '')}" class="w-8 h-8 rounded-full object-cover border border-wine-800">`}
-                                        </div>
-                                    </div>
-                                `;
-                            }).join('')}
-                        </div>
+                        ${swissMatchesHTML(currentSwissRound, evt.currentRound - 1, false)}
                     </div>
 
                     <div>
@@ -4535,7 +4626,8 @@ async function renderUserEventsView(skipFetch = false) {
             ${(evt.status === 'PLAYOFFS' || evt.status === 'FINISHED') ? `
                 <div class="space-y-4">
                     <h4 class="text-sm font-bold text-wine-300 uppercase tracking-wider text-center">Fase Final - Llaves de PlayOffs</h4>
-                    ${renderPlayoffsBracketHTML(evt.playoffs, false)}
+                    ${directOpenRoundsHTML(evt)}
+                    ${renderPlayoffsBracketHTML(evt, false)}
                     ${swissStandingsHTML(evt)}
                 </div>
             ` : ''}
@@ -4544,124 +4636,45 @@ async function renderUserEventsView(skipFetch = false) {
     if (currentSwissRound && currentSwissRound.currentSong) {
         spinSongIfChanged('user-events-view-container', songKeyFor(evt, currentSwissRound), currentSwissRound.currentSong);
     }
-    observeBrackets();
     maybeCelebrate(evt);
 }
 
-function renderPlayoffsBracketHTML(playoffs, isAdminControl = false) {
-    if (!playoffs) return '';
-
-    const sideHTML = (player, isWin, rIdx, mIdx) => `
-        <div class="flex items-center justify-between p-2 rounded-lg ${isWin ? 'bg-green-950/90 text-green-300 font-bold border border-green-600' : 'text-slate-300'}">
-            <div class="flex items-center space-x-2 truncate">
-                ${player ? (player.isBot ? '🤖' : `<img src="${escapeHtml(player.avatar)}" class="w-6 h-6 rounded-full object-cover">`) : ''}
-                <span class="text-xs font-bold truncate">${player ? escapeHtml(player.name) : 'TBD'}</span>
-            </div>
-            ${isAdminControl && player ? `
-                <button onclick="setPlayoffWinner(${rIdx},${mIdx}, '${player.id}')" class="text-[10px] px-2 py-1 ${isWin ? 'bg-green-600 text-white' : 'bg-wine-900 hover:bg-green-700 text-slate-200'} rounded font-bold shadow-md transition-all">
-                    ✔️ ${isWin ? 'Ganador' : 'Elegir'}
-                </button>
-            ` : ''}
-        </div>
-    `;
-
-    return `
-        <div class="relative overflow-x-auto py-8 bg-[#0c0c0e] rounded-2xl border border-wine-900 p-6">
-            ${playoffs.champion ? `
-                <div class="text-center py-6 mb-8 rounded-2xl bg-amber-500/10 border-2 border-amber-500 neon-gold max-w-md mx-auto">
-                    <h2 class="text-3xl font-black text-amber-400 tracking-wider">🏆 GANADOR 🏆</h2>
-                    <div class="flex items-center justify-center space-x-3 mt-3">
-                        ${playoffs.champion.isBot ? '<span class="text-3xl">🤖</span>' : `<img src="${escapeHtml(playoffs.champion.avatar)}" class="w-12 h-12 rounded-full object-cover border-2 border-amber-400">`}
-                        <span class="text-2xl font-bold text-white">${escapeHtml(playoffs.champion.name)}</span>
-                    </div>
-                </div>
-            ` : ''}
-
-            <div class="bracket-wrap relative flex items-stretch gap-16 min-w-max w-fit mx-auto">
-                ${playoffs.rounds.map((round, rIdx) => `
-                    <div class="bracket-round flex flex-col relative z-10">
-                        <div class="text-center mb-4">
-                            <h5 class="text-xs font-extrabold text-wine-400 uppercase">${escapeHtml(round.roundName)}</h5>${round.currentSong ? `
-                                <span class="text-[10px] text-amber-400 font-bold block mt-1 bg-amber-950/60 px-2 py-0.5 rounded border border-amber-800/60">
-                                    🎵 ${escapeHtml(round.currentSong)}
-                                </span>
-                            ` : ''}${modeChipHTML(round.gameMode)}
-                        </div>
-                        <div class="bracket-matches flex flex-col justify-around flex-1 gap-6">
-                            ${round.matches.map((m, mIdx) => {
-                                const isWinA = m.winnerId && m.playerA && String(m.winnerId) === String(m.playerA.id);
-                                const isWinB = m.winnerId && m.playerB && String(m.winnerId) === String(m.playerB.id);
-                                return `
-                                    <div class="bracket-card w-64 bg-wine-950/90 border border-wine-800 rounded-xl p-3 shadow-xl relative">
-                                        ${sideHTML(m.playerA, isWinA, rIdx, mIdx)}
-                                        <div class="text-[10px] text-center font-black text-wine-500 uppercase my-1">vs</div>
-                                        ${sideHTML(m.playerB, isWinB, rIdx, mIdx)}
-                                    </div>
-                                `;
-                            }).join('')}
-                        </div>
-                    </div>
-                `).join('')}
-            </div>
-        </div>
-    `;
+// PlayOffs del suizo: mismo bracket que el Play Off Directo
+function renderPlayoffsBracketHTML(evt, isAdmin = false) {
+    if (!evt || !evt.playoffs) return '';
+    if (!evt.playoffs.rounds) return renderDirectBracketHTML(evt, isAdmin);
+    return renderDirectBracketHTML({ direct: legacyPlayoffsToBracket(evt.playoffs) }, isAdmin);
 }
 
-// Dibuja las líneas neón que conectan cada pareja de partidas con la siguiente ronda
-function drawBracketLinesFor(wrap) {
-    const old = wrap.querySelector(':scope > svg.bracket-lines');
-    if (old) old.remove();
-
-    const rounds = Array.from(wrap.querySelectorAll(':scope > .bracket-round'));
-    if (rounds.length < 2) return;
-
-    const base = wrap.getBoundingClientRect();
-    if (!base.width) return;
-
-    const pos = (el) => {
-        const r = el.getBoundingClientRect();
-        return { l: r.left - base.left, r: r.right - base.left, cy: r.top - base.top + r.height / 2 };
-    };
-
-    let d = '';
-    for (let i = 0; i < rounds.length - 1; i++) {
-        const cur = Array.from(rounds[i].querySelectorAll('.bracket-card'));
-        const nxt = Array.from(rounds[i + 1].querySelectorAll('.bracket-card'));
-        nxt.forEach((n, k) => {
-            const np = pos(n);
-            const parents = [cur[2 * k], cur[2 * k + 1]].filter(Boolean).map(pos);
-            if (!parents.length) return;
-            const midX = (parents[0].r + np.l) / 2;
-            parents.forEach(p => { d += `M${p.r} ${p.cy}H${midX}`; });
-            d += `M${midX} ${parents[0].cy}V${parents[parents.length - 1].cy}`;
-            d += `M${midX} ${np.cy}H${np.l}`;
+// Convierte el formato antiguo (playoffs.rounds) para dibujarlo con el bracket actual
+function legacyPlayoffsToBracket(po) {
+    const upper = po.rounds.map((rd, i) => ({
+        round: i + 1,
+        name: rd.roundName,
+        song: rd.currentSong,
+        gameMode: rd.gameMode,
+        matches: rd.matches.map((m, mi) => ({
+            ...m,
+            playerB: m.playerB || BYE,
+            srcA: i ? wSrc('PO', i, 2 * mi) : null,
+            srcB: i && po.rounds[i - 1].matches[2 * mi + 1] ? wSrc('PO', i, 2 * mi + 1) : null
+        }))
+    }));
+    // Las rondas que aún no se juegan se muestran "Por definir"
+    while (upper.length && upper[upper.length - 1].matches.length > 1) {
+        const r = upper.length;
+        const prev = upper[r - 1].matches.length;
+        const cnt = Math.ceil(prev / 2);
+        upper.push({
+            round: r + 1,
+            name: cnt === 1 ? 'GRAN FINAL' : (cnt === 2 ? 'SEMIFINAL' : `Ronda ${r + 1}`),
+            matches: Array.from({ length: cnt }, (_, i) => {
+                const pair = 2 * i + 1 < prev;
+                return newDirectMatch('', null, pair ? null : BYE, wSrc('PO', r, 2 * i), pair ? wSrc('PO', r, 2 * i + 1) : null);
+            })
         });
     }
-    if (!d) return;
-
-    const ns = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('class', 'bracket-lines');
-    svg.setAttribute('width', base.width);
-    svg.setAttribute('height', base.height);
-    const path = document.createElementNS(ns, 'path');
-    path.setAttribute('d', d);
-    path.setAttribute('fill', 'none');
-    path.setAttribute('stroke', '#c92a52');
-    path.setAttribute('stroke-width', '2');
-    path.setAttribute('stroke-linecap', 'round');
-    svg.appendChild(path);
-    wrap.insertBefore(svg, wrap.firstChild);
-}
-
-function observeBrackets() {
-    requestAnimationFrame(() => {
-        document.querySelectorAll('.bracket-wrap').forEach(wrap => {
-            if (wrap._ro) return;
-            wrap._ro = new ResizeObserver(() => drawBracketLinesFor(wrap));
-            wrap._ro.observe(wrap);
-        });
-    });
+    return { legacy: true, hasLower: false, upper, lower: [], gf: null, champion: po.champion };
 }
 
 function renderEventHistory() {
@@ -4709,12 +4722,11 @@ function renderEventHistory() {
 
                 <div>
                     <h4 class="text-xs font-bold text-wine-300 uppercase mb-2">PlayOffs Bracket</h4>
-                    ${renderPlayoffsBracketHTML(evt.playoffs, false)}
+                    ${renderPlayoffsBracketHTML(evt, false)}
                 </div>
             `)}
         </div>
     `).join('');
-    observeBrackets();
 }
 
 // FUNCIONES DE USUARIOS Y PERFILES
