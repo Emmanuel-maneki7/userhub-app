@@ -2783,3 +2783,108 @@ button.bg-amber-600:hover, button.bg-amber-700:hover { background: #3a2229 !impo
     }
     #nav-actions .nav-link i, #nav-actions .nav-cta i { font-size: 1.3rem; }
 }
+
+/* ==========================================================================
+   35. DISEÑO "AFICHE DE FONDO"
+   El afiche (anuncio1.png) se ve gigante y difuminado detrás de toda la página:
+   si cambias esa imagen, el fondo cambia con ella. Rojo → naranja, paneles
+   translúcidos y cortes inclinados. Los colores se editan aquí.
+   ========================================================================== */
+:root {
+    --bg: #0c0506;
+    --surface: #170b0c;
+    --surface-2: #201012;
+    --surface-3: #2e191a;
+    --input: #100708;
+    --border: rgba(255, 255, 255, 0.11);
+    --border-strong: rgba(255, 255, 255, 0.2);
+    --text: #fff6f3;
+    --text-2: #f0dedb;
+    --muted: #cbb1ac;
+    --subtle: #9c807b;
+    --accent: #ff5a3c;
+    --wine: #a3161f;
+    --wine-light: #ff7a4a;
+    --gold: #ff8a3c;
+    --gold-2: #ffbf8f;
+    --gold-soft: rgba(255, 122, 74, 0.14);
+    --grad: linear-gradient(110deg, #a80f28 0%, #d42a25 60%, #e5601f 100%);
+    --grad-text: linear-gradient(110deg, #ffd08a 0%, #ff7a3d 55%, #f4362f 100%);
+    --grad-soft: linear-gradient(110deg, rgba(212, 42, 37, 0.28), rgba(212, 42, 37, 0.06));
+    --panel: rgba(14, 5, 6, 0.6);
+    --inner: rgba(8, 3, 4, 0.5);
+    --cut: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+}
+
+/* Fondo: se dibuja pequeño y se amplía 8 veces, así el difuminado no pesa en celulares */
+body { background: var(--bg) !important; }
+body::before {
+    content: ""; position: fixed; left: 0; top: 0; z-index: -2; pointer-events: none;
+    width: 12.5vw; height: 12.5vh;
+    background: url(anuncio1.png) 100% 36% / 210% auto; /* encuadre: el personaje, sin las letras */
+    filter: blur(5px) saturate(1.55);
+    transform: scale(9.4); transform-origin: 6% 6%;
+}
+body::after {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(100deg, rgba(12, 5, 6, 0.9) 0%, rgba(12, 5, 6, 0.62) 55%, rgba(12, 5, 6, 0.5) 100%);
+}
+@media (hover: hover) and (min-width: 1024px) {
+    body::before { animation: posterDrift 50s ease-in-out infinite alternate; }
+}
+@keyframes posterDrift { from { transform: scale(9.4); } to { transform: translate(-3vw, -4vh) scale(10.6); } }
+@media (max-width: 767px) { body::after { background: rgba(12, 5, 6, 0.74); } }
+
+/* Barra superior de vidrio */
+.site-header {
+    background: rgba(12, 5, 6, 0.62) !important;
+    -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+    border-bottom: 1px solid var(--border) !important; box-shadow: none !important;
+}
+.nav-link:hover { background: rgba(255, 255, 255, 0.08) !important; }
+.nav-link.active { background: var(--grad) !important; }
+.nav-link::before { display: none; }
+.nav-sep { background: var(--border-strong) !important; }
+@media (max-width: 639px) {
+    /* el vidrio en la barra atraparía el menú fijo de abajo */
+    .site-header { -webkit-backdrop-filter: none; backdrop-filter: none; background: #0c0506 !important; }
+    #nav-actions { background: #0c0506 !important; }
+    #nav-actions .nav-link.active { clip-path: none; }
+}
+
+/* Paneles translúcidos (el fondo ya está difuminado: no hace falta otro filtro) */
+.view-section .bg-wine-950\/60, .view-section .bg-wine-950\/80, .view-section .bg-wine-950\/60:hover,
+.how-card, .podium-card, .tierlist-row, .score-room, .direct-section, .live-wrap, .hero-stats, .empty-state {
+    background: var(--panel) !important; border-color: var(--border) !important;
+}
+.hof-card, .podium-card.first { background: linear-gradient(#1a0b0c, #1a0b0c) padding-box, var(--grad) border-box !important; }
+.view-section .bg-\[\#0c0c0e\], .rk-row, .bk-scroll, .direct-bracket-box { background-color: var(--inner); }
+.sw-match, .bk-match { background: rgba(255, 255, 255, 0.05); }
+.rk-top { background: linear-gradient(90deg, rgba(212, 42, 37, 0.42), transparent 70%), var(--inner); }
+tbody tr:hover { background-color: rgba(255, 122, 74, 0.08); }
+.site-footer { background: rgba(12, 5, 6, 0.72); }
+.bk-lines path { stroke: rgba(255, 255, 255, 0.24); }
+.bk-toolbar button:hover, .bk-tool:hover, .btn-ghost:hover { background: rgba(255, 255, 255, 0.18); }
+
+/* Cortes inclinados */
+.btn, .eyebrow, .page-title i, .how-icon, .nav-link.active, .tourn-tab.active, .modal-btn { clip-path: var(--cut); }
+.eyebrow { padding-left: 1.2rem; padding-right: 1.2rem; }
+.btn-ghost { border: 0; background: rgba(255, 255, 255, 0.1); }
+.btn:focus-visible, .modal-btn:focus-visible, .tourn-tab:focus-visible, .nav-link:focus-visible { outline: 0; box-shadow: inset 0 0 0 3px #fff !important; }
+.btn-primary { box-shadow: none; }
+.modal-cancel { border: 0; background: rgba(255, 255, 255, 0.1); }
+.modal-cancel:hover { background: rgba(255, 255, 255, 0.18); }
+
+/* Afiche de la portada, ligeramente girado; se endereza al pasar el mouse */
+.hero-side .carousel, .hero-side::after { transform: rotate(2deg); transition: transform 0.35s var(--ease); }
+.hero-side::after { opacity: 0.9; }
+.hero-side:hover .carousel, .hero-side:hover::after { transform: none; }
+@media (max-width: 639px) { .hero-side .carousel, .hero-side::after { transform: rotate(1.2deg); } }
+
+/* Etiqueta "En vivo" más visible */
+.view-section .bg-red-950.animate-pulse { background: #c41622; border-color: #ff5a4a; color: #fff; }
+/* "Modo" con los tonos de la página */
+.mode-line, .mode-line i { color: var(--gold-2) !important; }
+.mode-line b { color: var(--text) !important; background: none !important; -webkit-text-fill-color: currentColor; text-shadow: none; }
+.mode-reroll { color: var(--gold-2); background: var(--gold-soft); border-color: rgba(255, 138, 60, 0.45); }
+::-webkit-scrollbar-thumb { background: #4a2422; }

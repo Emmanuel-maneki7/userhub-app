@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#0d090a">
+    <meta name="theme-color" content="#0c0506">
     <meta name="description" content="Ranking oficial, tablas de Tiers y torneos en vivo de Audition World Class LATAM.">
 
     <!-- PWA: instalable como app en el móvil -->
@@ -31,7 +31,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
     <script>
         // Paleta "esports premium": la escala "wine" va de neutros azulados (800-950 y 50-300)
-        // al carmesí de la marca (400-700). El dorado (amber) se usa para destacar.
+        // al rojo-naranja de la marca (400-700). El dorado (amber) se usa para destacar.
         tailwind.config = {
             theme: {
                 extend: {
@@ -44,11 +44,11 @@
                             50: '#fbf6f7',
                             100: '#f5ebee',
                             200: '#e6d9dc',
-                            300: '#c8b4ba',
-                            400: '#d4708a',
-                            500: '#b23a5a',
-                            600: '#9a2546',
-                            700: '#7d1634',
+                            300: '#dcbdb6',
+                            400: '#ff8568',
+                            500: '#e0452f',
+                            600: '#c42a26',
+                            700: '#a3161f',
                             800: '#2b1d22',
                             900: '#1d1417',
                             950: '#161012'
@@ -74,7 +74,7 @@
     <style id="toast-styles"></style>
 
     <!-- ARCHIVO DE ESTILOS EXTERNO -->
-    <link rel="stylesheet" href="style.css?v=2026122301">
+    <link rel="stylesheet" href="style.css?v=2026122302">
 </head>
 <body class="bg-[#0d090a] text-zinc-100 min-h-screen flex flex-col font-sans selection:bg-wine-600 selection:text-white">
 
@@ -1258,7 +1258,7 @@
     <!-- PREVISUALIZACIÓN DE PERFIL FIJA (en móvil se muestra como panel inferior al tocar un nickname) -->
     <div id="user-hover-card" class="hidden fixed bottom-6 right-6 z-50 pointer-events-none w-80 bg-wine-950/95 border border-wine-800 rounded-2xl p-5 shadow-2xl backdrop-blur-md transition-all duration-200"></div>
 
-    <script src="script.js?v=2026122301"></script>
+    <script src="script.js?v=2026122302"></script>
 
     <!-- MEJORAS EXTRA: swipe del carrusel, tap en móvil y aviso de servidor lento -->
     <script>
