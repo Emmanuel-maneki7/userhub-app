@@ -2083,7 +2083,7 @@ function askPlayoffOptions(total) {
             <form class="modal-box" role="dialog" aria-modal="true">
                 <div class="modal-icon"><i class="ph-bold ph-trophy"></i></div>
                 <h3>Crear PlayOffs</h3>
-                <p>¿Cuántos clasifican? Pasan los primeros de la tabla (hay ${total} jugadores).</p>
+                <p>¿Cuántos clasifican? Pasan los primeros de la tabla (hay ${total} jugadores) y se cruzan por puesto: 1º contra el último, 2º contra el penúltimo...</p>
                 <input class="modal-input" type="number" min="2" max="${total}" step="1" value="${def}" required aria-label="Clasificados">
                 <p>¿Habrá Lower Bracket?</p>
                 <div class="seg-toggle po-lower" role="group" aria-label="Lower Bracket">
@@ -2352,14 +2352,30 @@ function newDirectMatch(id, a, b, srcA = null, srcB = null) {
 const wSrc = (br, r, m) => ({ t: 'W', br, r, m });
 const lSrc = (br, r, m) => ({ t: 'L', br, r, m });
 
-// Construye el bracket completo con los enfrentamientos de la primera ronda al azar
-function buildDirectBracket(evt, prev) {
+// Orden de los puestos en la llave: 1-16, 8-9, 4-13, 5-12, 2-15... (el 1º y el 2º solo se cruzan en la final)
+function seedOrder(size) {
+    let order = [1];
+    while (order.length < size) {
+        const sum = order.length * 2 + 1;
+        order = order.flatMap(x => [x, sum - x]);
+    }
+    return order;
+}
+
+// Construye el bracket completo. En el suizo la primera ronda cruza por puesto (1º vs último,
+// 2º vs penúltimo...) salvo que se pida "random"; en el Play Off Directo siempre es al azar.
+function buildDirectBracket(evt, prev, random = false) {
     // En el suizo solo juegan los clasificados; en el Play Off Directo, todos los inscritos
     const po = evt.type === 'DIRECT' ? null : evt.playoffs;
     const hasLower = !!(po ? po.hasLower : evt.hasLower);
-    const entrants = po ? evt.participants.filter(p => po.qualifiedIds.includes(String(p.id))) : evt.participants;
-    const players = shuffleArray(entrants.filter(p => !isBye(p)))
-        .map(p => ({ id: p.id, name: p.name, avatar: p.avatar, isBot: !!p.isBot }));
+    const entrants = po
+        ? po.qualifiedIds.map(id => evt.participants.find(p => String(p.id) === id)).filter(Boolean)
+        : evt.participants.filter(p => !isBye(p));
+    const list = entrants.map((p, i) => ({
+        id: p.id, name: p.name, avatar: p.avatar, isBot: !!p.isBot, ...(po && { seed: i + 1 })
+    }));
+    const seeded = !!po && !random;
+    const players = seeded ? list : shuffleArray(list);
 
     const N = players.length;
     let P = 2;
@@ -2370,6 +2386,7 @@ function buildDirectBracket(evt, prev) {
     const bits = Math.round(Math.log2(M));
 
     // Los BYE se reparten por el bracket (orden de bits invertidos)
+    const seeds = seeded ? seedOrder(P) : null; // si faltan jugadores, los mejores puestos pasan libres
     const byeMatches = new Set(Array.from({ length: M }, (_, i) => revBits(i, bits)).slice(0, byes));
 
     const compatible = !!(prev && prev.size === P && !!prev.hasLower === hasLower);
@@ -2383,7 +2400,9 @@ function buildDirectBracket(evt, prev) {
         const cnt = P / Math.pow(2, r);
         const matches = [];
         for (let i = 0; i < cnt; i++) {
-            if (r === 1) {
+            if (r === 1 && seeds) {
+                matches.push(newDirectMatch(`U1-${i}`, players[seeds[2 * i] - 1], players[seeds[2 * i + 1] - 1] || BYE));
+            } else if (r === 1) {
                 const a = players[pi++];
                 const b = byeMatches.has(i) ? BYE : players[pi++];
                 matches.push(newDirectMatch(`U1-${i}`, a, b));
@@ -2749,7 +2768,7 @@ async function reshuffleDirectBracket() {
     if (!evt || !evt.direct) return;
 
     saveHistoryState();
-    evt.direct = buildDirectBracket(evt, evt.direct); // conserva las canciones ya sorteadas
+    evt.direct = buildDirectBracket(evt, evt.direct, true); // conserva las canciones ya sorteadas
     recomputeDirect(evt);
     saveState();
     refreshTournamentViews();
@@ -2846,6 +2865,7 @@ function directMatchHTML(m, group, r, mi, isAdmin) {
             : `<img src="${escapeHtml(p.avatar || '')}" class="bk-av" alt="">`;
         return `
             <div class="bk-side ${isWin ? 'bk-win' : (isLose ? 'bk-lose' : '')}">
+                ${p.seed ? `<span class="bk-seed" title="Puesto en la tabla">${p.seed}</span>` : ''}
                 ${avatar}
                 <span class="bk-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
                 ${isAdmin && bothReal ? `
