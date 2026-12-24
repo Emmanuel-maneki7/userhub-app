@@ -924,7 +924,7 @@ function navigateTo(viewId) {
     });
     if (viewId === 'view-events') renderUserEventsView();
     if (viewId === 'view-event-history') { renderEventHistory(); fetchUsers().then(() => renderEventHistory()); }
-    if (viewId === 'view-profile-card') { renderProfileCard(); fetchUsers().then(() => renderProfileCard()); }
+    if (viewId === 'view-profile-card') { renderProfileCard(); Promise.all([fetchUsers(), loadShop()]).then(() => renderProfileCard()); }
     if (viewId === 'view-profile-edit') fillProfileEditForm();
 }
 
@@ -962,7 +962,7 @@ function renderNavActions() {
             ` : ''}
             <span class="nav-sep" aria-hidden="true"></span>
             <button type="button" onclick="navigateTo('view-profile-card')" class="nav-user${profileActive}" title="Mi perfil">
-                <img src="${escapeHtml(cu.avatar || 'https://i.imgur.com/6VBx3io.png')}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="">
+                ${framedAvatar(frameOf(cu.id), cu.avatar || 'https://i.imgur.com/6VBx3io.png', 30, `<img src="${escapeHtml(cu.avatar || 'https://i.imgur.com/6VBx3io.png')}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="">`)}
                 <span class="nav-user-name">${escapeHtml(cu.nickname)}</span>${roleChipHTML()}
             </button>
             <button type="button" onclick="handleLogout()" class="nav-link nav-logout" title="Cerrar sesión" aria-label="Cerrar sesión">
@@ -1306,7 +1306,10 @@ async function refreshEverything() {
     if (eventChanged) tournamentViewStale = true;
     refreshStaleTournament();
     if (isViewOpen('view-admin') && !isEditingIn('view-admin')) renderAdminPanel();
-    if (isViewOpen('view-profile-card') && typeof renderProfileCard === 'function') renderProfileCard();
+    if (isViewOpen('view-profile-card') && !shopBusy) {
+        await loadShop();
+        renderProfileCard();
+    }
 }
 
 async function syncTick() {
@@ -4668,7 +4671,7 @@ function swissMatchesHTML(round, roundIdx, isAdmin) {
         const name = bye ? 'LIBRE' : p.name;
         const avatar = bye ? '' : (p.isBot
             ? '<span class="bk-bot">🤖</span>'
-            : `<img src="${escapeHtml(p.avatar || '')}" class="sw-av" alt="">`);
+            : framedAvatar(frameOf(p.id), p.avatar || '', 30, `<img src="${escapeHtml(p.avatar || '')}" class="sw-av" alt="">`));
         return `
             <div class="sw-side sw-side-${letter.toLowerCase()} ${cls}" ${isWin ? `data-win="${roundIdx}-${idx}-${p.id}"` : ''}>
                 <span class="sw-tag">${letter}</span>
@@ -4760,7 +4763,7 @@ function swissRankingHTML(evt) {
                 return `
                     <li class="rk-row ${i < 3 && item.points > 0 ? 'rk-top' : ''}">
                         <span class="rk-pos">${i + 1}</span>
-                        ${p.isBot ? '<span class="rk-av rk-bot">🤖</span>' : `<img src="${escapeHtml(p.avatar)}" class="rk-av" alt="">`}
+                        ${p.isBot ? '<span class="rk-av rk-bot">🤖</span>' : framedAvatar(frameOf(p.id), p.avatar, 30, `<img src="${escapeHtml(p.avatar)}" class="rk-av" alt="">`)}
                         <span class="rk-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
                         <span class="rk-wl">${item.wins}V ${item.losses}D</span>
                         <span class="rk-pts">${item.points}<small>pts</small></span>
@@ -5551,8 +5554,8 @@ function renderProfileCard() {
                     ${best && best.tier ? `<span id="card-tier-badge" class="collectible-tier" style="background:${escapeHtml(frameColor)}">${escapeHtml(best.tier.name)}</span>` : ''}
                 </div>
 
-                <div class="collectible-avatar">
-                    <img src="${escapeHtml(avatarUrl)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="Avatar">
+                <div class="collectible-avatar ${me && frameById(me.frame) ? 'has-frame' : ''}">
+                    ${framedAvatar(me && me.frame, avatarUrl, 128, `<img src="${escapeHtml(avatarUrl)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="Avatar">`)}
                 </div>
 
                 <h2 class="collectible-name">${escapeHtml(state.currentUser.nickname)}</h2>
@@ -5605,7 +5608,9 @@ function renderProfileCard() {
                 </button>
             </div>
         </div>
+        <div id="frame-shop"></div>
     `;
+    renderFrameShop();
 }
 
 // Al tocar un Tier de la carta, se muestran los puntos de ese Tier
@@ -5648,7 +5653,15 @@ async function downloadProfileCard() {
     el.style.transform = 'none';
     try {
         showToast('Generando tu carta…', 'info');
-        const canvas = await html2canvas(el, { backgroundColor: '#1c0a11', scale: 2, useCORS: true });
+        const canvas = await html2canvas(el, {
+            backgroundColor: '#1c0a11', scale: 2, useCORS: true,
+            // El generador no sabe dibujar degradados circulares: el marco sale con uno simple
+            onclone: (doc) => doc.querySelectorAll('#profile-collectible .fr-ring').forEach(r => {
+                const css = getComputedStyle(document.querySelector('#profile-collectible .fr'));
+                r.style.animation = 'none';
+                r.style.background = `linear-gradient(135deg, ${css.getPropertyValue('--c1')}, ${css.getPropertyValue('--c2')}, ${css.getPropertyValue('--c3')})`;
+            })
+        });
         canvas.toBlob(blob => {
             if (!blob) { showToast('No se pudo generar la imagen.', 'error'); return; }
             const a = document.createElement('a');
@@ -5673,6 +5686,7 @@ function renderAdminPanel() {
     renderAdminClansList();
     renderAdminUserTable();
     renderLiveAdmin();
+    renderPointsAdmin();
 }
 
 async function handleCreateTab(e) {
@@ -6295,7 +6309,7 @@ function renderPodium(top3, delta) {
                 return `
                     <div class="podium-card tilt ${cls[m.rank]}">
                         <div class="podium-medal">${medal[m.rank]}</div>
-                        <div class="podium-avatar"><img src="${escapeHtml(avatar)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt=""></div>
+                        <div class="podium-avatar ${frameById(u.frame) ? 'has-frame' : ''}">${framedAvatar(u.frame, avatar, m.rank === 1 ? 76 : 60, `<img src="${escapeHtml(avatar)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="">`)}</div>
                         <span class="podium-name cursor-pointer" data-user="${escapeHtml(uname)}" onmouseenter="showUserCardFromEl(event, this)" onmouseleave="hideUserCard()">${escapeHtml(uname)}</span>
                         <div class="podium-points">${m.puntos}<small>PTS</small></div>
                         ${deltaBadge(delta[u.id])}
@@ -6325,9 +6339,9 @@ function renderTierRow(m, delta) {
             </td>
             <td class="py-3 px-4">
                 <div class="flex items-center gap-2 font-bold text-slate-100">
-                    <div class="w-7 h-7 rounded-full overflow-hidden bg-wine-900 border border-wine-700/60 flex-shrink-0">
+                    ${framedAvatar(u.frame, avatar, 32, `<div class="w-7 h-7 rounded-full overflow-hidden bg-wine-900 border border-wine-700/60 flex-shrink-0">
                         <img src="${escapeHtml(avatar)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" class="w-full h-full object-cover">
-                    </div>
+                    </div>`)}
                     <span class="cursor-pointer hover:text-wine-400 transition-colors" data-user="${escapeHtml(uname)}"
                           onmouseenter="showUserCardFromEl(event, this)" onmouseleave="hideUserCard()">${escapeHtml(uname)}</span>
                 </div>
@@ -6395,7 +6409,7 @@ function renderTierListBlock(tier, total, visible, delta) {
                     const avatar = u.avatar || 'https://i.imgur.com/6VBx3io.png';
                     return `
                         <div class="tier-chip">
-                            <img src="${escapeHtml(avatar)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="">
+                            ${framedAvatar(u.frame, avatar, 34, `<img src="${escapeHtml(avatar)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="">`)}
                             <div class="min-w-0">
                                 <span class="chip-name cursor-pointer" data-user="${escapeHtml(uname)}" onmouseenter="showUserCardFromEl(event, this)" onmouseleave="hideUserCard()">${escapeHtml(uname)}</span>
                                 <span class="chip-pts">#${m.rank} · ${m.puntos} pts</span>
@@ -6529,8 +6543,8 @@ function renderHallOfFame() {
                 return `
                     <div class="hof-card tilt">
                         <div class="hof-crown">🏆</div>
-                        <div class="hof-avatar">
-                            ${ch.isBot ? '<span class="text-3xl">🤖</span>' : `<img src="${escapeHtml(ch.avatar)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="">`}
+                        <div class="hof-avatar ${!ch.isBot && frameById(frameOf(ch.id)) ? 'has-frame' : ''}">
+                            ${ch.isBot ? '<span class="text-3xl">🤖</span>' : framedAvatar(frameOf(ch.id), ch.avatar, 76, `<img src="${escapeHtml(ch.avatar)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="">`)}
                         </div>
                         <div class="hof-name">${escapeHtml(ch.name)}</div>
                         <div class="hof-event">${escapeHtml(e.title)}</div>
@@ -6651,9 +6665,9 @@ function showUserCard(event, username) {
 
     card.innerHTML = `
         <div class="flex items-center space-x-3 mb-3">
-            <div class="w-12 h-12 rounded-xl overflow-hidden bg-wine-900 border border-wine-700/60 flex-shrink-0">
+            ${framedAvatar(user.frame, avatarUrl, 54, `<div class="w-12 h-12 rounded-xl overflow-hidden bg-wine-900 border border-wine-700/60 flex-shrink-0">
                 <img src="${escapeHtml(avatarUrl)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" class="w-full h-full object-cover">
-            </div>
+            </div>`)}
             <div class="overflow-hidden">
                 <h4 class="text-white font-bold text-sm truncate">${escapeHtml(username)}</h4>
                 <p class="text-slate-400 text-xs truncate">${escapeHtml(user.nombres || 'Sin nombre')}</p>

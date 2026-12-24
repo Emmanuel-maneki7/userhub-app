@@ -249,7 +249,8 @@ app.get('/api/users', async (req, res) => {
       include: userInclude,
       orderBy: { createdAt: 'desc' }
     });
-    res.json(users.map(publicUser));
+    const frames = await equippedFrames();
+    res.json(users.map(u => ({ ...publicUser(u), frame: frames.get(u.id) || null })));
   } catch (error) {
     console.error("Error al obtener usuarios:", error);
     res.status(500).json({ error: "Error al obtener la lista de usuarios" });
@@ -1106,6 +1107,140 @@ app.delete('/api/events/active', ...staff, oneAtATime(async (req, res) => {
   return removeEvent(res, () => rows[0]);
 }));
 
+// =====================================================================
+//  7AU POINTS Y MARCOS DE AVATAR
+//  Usa tablas propias (Wallet, UserFrame, PointLog) con SQL directo: no modifica la tabla
+//  de cuentas. Los colores y animaciones de cada marco están en frontend/marcos.css.
+// =====================================================================
+const FRAME_PRICE = 100;
+const FRAME_IDS = new Set([
+  'sombra', 'rosa', 'azul', 'morado', 'fuego', 'oro', 'esmeralda', 'hielo',
+  'arcoiris', 'plata', 'aurora', 'atardecer', 'sangre', 'toxico', 'sakura', 'medianoche'
+]);
+
+// Marco que lleva puesto cada cuenta. Si algo falla, la lista de jugadores sigue funcionando.
+async function equippedFrames() {
+  try {
+    const rows = await prisma.$queryRaw`SELECT "userId", "frame" FROM "Wallet" WHERE "frame" IS NOT NULL`;
+    return new Map(rows.map(r => [Number(r.userId), r.frame]));
+  } catch (error) {
+    console.error('No se pudieron leer los marcos:', error.message);
+    return new Map();
+  }
+}
+
+async function shopState(userId) {
+  const [wallet] = await prisma.$queryRaw`SELECT "points", "frame" FROM "Wallet" WHERE "userId" = ${userId}::int`;
+  const owned = await prisma.$queryRaw`SELECT "frame" FROM "UserFrame" WHERE "userId" = ${userId}::int ORDER BY "createdAt"`;
+  return {
+    price: FRAME_PRICE,
+    points: wallet ? Number(wallet.points) : 0,
+    frame: wallet ? wallet.frame : null,
+    owned: owned.map(o => o.frame)
+  };
+}
+
+// La cuenta Admin principal (id 0) no está en la base: reparte puntos, pero no compra
+function requireAccount(req, res, next) {
+  if (req.auth.id > 0) return next();
+  res.status(400).json({ error: 'La cuenta Admin no usa marcos' });
+}
+function requireMainAdmin(req, res, next) {
+  if (req.auth.id === 0 && req.auth.role === 'ADMIN') return next();
+  res.status(403).json({ error: 'Solo la cuenta Admin puede repartir 7AU Points' });
+}
+const shopRoute = (handler) => async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    await handler(req, res);
+  } catch (error) {
+    console.error('Error en la tienda:', error);
+    res.status(500).json({ error: 'No se pudo completar la operación. Inténtalo de nuevo.' });
+  }
+};
+
+// GET: Mis puntos, mi inventario y el marco que llevo
+app.get('/api/shop/me', authenticate, requireAccount, shopRoute(async (req, res) => {
+  res.json(await shopState(req.auth.id));
+}));
+
+// POST: Comprar un marco. Todo ocurre en una sola instrucción: o se cobra y se entrega, o no pasa nada.
+app.post('/api/shop/buy', authenticate, requireAccount, shopRoute(async (req, res) => {
+  const frame = String(req.body?.frame || '');
+  if (!FRAME_IDS.has(frame)) return res.status(400).json({ error: 'Ese marco no existe' });
+  const userId = req.auth.id;
+
+  const before = await shopState(userId);
+  if (before.owned.includes(frame)) return res.status(409).json({ error: 'Ya tienes ese marco' });
+
+  let paid;
+  try {
+    paid = await prisma.$queryRaw`
+      WITH pay AS (
+        UPDATE "Wallet" SET "points" = "points" - ${FRAME_PRICE}::int, "frame" = ${frame}::text
+        WHERE "userId" = ${userId}::int AND "points" >= ${FRAME_PRICE}::int
+        RETURNING "userId"
+      ), item AS (
+        INSERT INTO "UserFrame" ("userId", "frame") SELECT "userId", ${frame}::text FROM pay
+      ), entry AS (
+        INSERT INTO "PointLog" ("userId", "amount", "reason") SELECT "userId", ${-FRAME_PRICE}::int, ${'Compra: marco ' + frame}::text FROM pay
+      )
+      SELECT "userId" FROM pay`;
+  } catch (error) {
+    // Doble clic: la segunda compra choca con el inventario y se deshace entera (no se cobra dos veces)
+    if ((await shopState(userId)).owned.includes(frame)) return res.status(409).json({ error: 'Ya tienes ese marco' });
+    throw error;
+  }
+  if (paid.length === 0) return res.status(400).json({ error: 'No te alcanzan los 7AU Points' });
+  res.json(await shopState(userId));
+}));
+
+// PUT: Ponerse un marco del inventario, o quitárselo con null
+app.put('/api/shop/frame', authenticate, requireAccount, shopRoute(async (req, res) => {
+  const frame = req.body?.frame ? String(req.body.frame) : null;
+  const userId = req.auth.id;
+  if (frame && !(await shopState(userId)).owned.includes(frame)) {
+    return res.status(403).json({ error: 'No tienes ese marco' });
+  }
+  await prisma.$executeRaw`UPDATE "Wallet" SET "frame" = ${frame}::text WHERE "userId" = ${userId}::int`;
+  res.json(await shopState(userId));
+}));
+
+// GET: Saldos y últimos movimientos (solo Admin)
+app.get('/api/shop/points', authenticate, requireMainAdmin, shopRoute(async (req, res) => {
+  const wallets = await prisma.$queryRaw`SELECT "userId", "points" FROM "Wallet" WHERE "points" > 0 ORDER BY "points" DESC, "userId"`;
+  const log = await prisma.$queryRaw`SELECT "userId", "amount", "reason", "createdAt" FROM "PointLog" ORDER BY "id" DESC LIMIT 60`;
+  res.json({ wallets, log });
+}));
+
+// POST: Dar (o quitar, con número negativo) 7AU Points a una cuenta (solo Admin)
+app.post('/api/shop/points', authenticate, requireMainAdmin, shopRoute(async (req, res) => {
+  const userId = Number(req.body?.userId);
+  const amount = Number(req.body?.amount);
+  const reason = cleanText(req.body?.reason, 80) || '';
+  if (!Number.isInteger(userId) || userId < 1) return res.status(400).json({ error: 'Elige a un jugador' });
+  if (!Number.isInteger(amount) || amount === 0 || Math.abs(amount) > 100000) {
+    return res.status(400).json({ error: 'La cantidad debe ser un número entero entre 1 y 100 000' });
+  }
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+  if (!user) return res.status(404).json({ error: 'Esa cuenta ya no existe' });
+
+  await prisma.$executeRaw`INSERT INTO "Wallet" ("userId") VALUES (${userId}::int) ON CONFLICT ("userId") DO NOTHING`;
+  const rows = await prisma.$queryRaw`
+    WITH w AS (
+      UPDATE "Wallet" SET "points" = "points" + ${amount}::int
+      WHERE "userId" = ${userId}::int AND "points" + ${amount}::int BETWEEN 0 AND 10000000
+      RETURNING "userId", "points"
+    ), entry AS (
+      INSERT INTO "PointLog" ("userId", "amount", "reason") SELECT "userId", ${amount}::int, ${reason}::text FROM w
+    )
+    SELECT "points" FROM w`;
+  if (rows.length === 0) {
+    return res.status(400).json({ error: amount < 0 ? 'No puedes quitarle más puntos de los que tiene' : 'Ese saldo es demasiado alto' });
+  }
+  res.json({ points: Number(rows[0].points) });
+}));
+
 // Errores de JSON mal formado o demasiado grande
 app.use((err, req, res, next) => {
   if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Los datos enviados son demasiado grandes' });
@@ -1163,6 +1298,27 @@ async function ensureDatabase() {
       "value" TEXT NOT NULL,
       "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
       CONSTRAINT "AppSetting_pkey" PRIMARY KEY ("key"))`,
+    // 7AU Points y marcos (se borran solos si se elimina la cuenta)
+    `CREATE TABLE IF NOT EXISTS "Wallet" (
+      "userId" INTEGER NOT NULL,
+      "points" INTEGER NOT NULL DEFAULT 0 CHECK ("points" >= 0),
+      "frame" TEXT,
+      CONSTRAINT "Wallet_pkey" PRIMARY KEY ("userId"),
+      CONSTRAINT "Wallet_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE)`,
+    `CREATE TABLE IF NOT EXISTS "UserFrame" (
+      "userId" INTEGER NOT NULL,
+      "frame" TEXT NOT NULL,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "UserFrame_pkey" PRIMARY KEY ("userId", "frame"),
+      CONSTRAINT "UserFrame_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE)`,
+    `CREATE TABLE IF NOT EXISTS "PointLog" (
+      "id" SERIAL NOT NULL,
+      "userId" INTEGER NOT NULL,
+      "amount" INTEGER NOT NULL,
+      "reason" TEXT NOT NULL DEFAULT '',
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "PointLog_pkey" PRIMARY KEY ("id"),
+      CONSTRAINT "PointLog_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE)`,
     // Limpieza: la versión anterior guardaba el en vivo como "familias" falsas
     `DELETE FROM "Clan" WHERE left("name", 8) = '__LIVE__'`,
     `DO $$ BEGIN

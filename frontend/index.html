@@ -74,7 +74,8 @@
     <style id="toast-styles"></style>
 
     <!-- ARCHIVO DE ESTILOS EXTERNO -->
-    <link rel="stylesheet" href="style.css?v=2026122304">
+    <link rel="stylesheet" href="style.css?v=2026122305">
+    <link rel="stylesheet" href="marcos.css?v=2026122305">
 </head>
 <body class="bg-[#0d090a] text-zinc-100 min-h-screen flex flex-col font-sans selection:bg-wine-600 selection:text-white">
 
@@ -575,6 +576,27 @@
                         <span>Publicar en vivo</span>
                     </button>
                 </div>
+            </div>
+
+            <!-- 7AU POINTS (solo la cuenta Admin principal) -->
+            <div id="points-admin" class="hidden bg-wine-950/60 border border-wine-900 rounded-2xl p-4 sm:p-6 shadow-2xl space-y-5">
+                <div>
+                    <h3 class="text-xl font-bold text-white flex items-center gap-2">
+                        <i class="ph-bold ph-coins text-amber-400"></i>
+                        <span>Repartir 7AU Points</span>
+                    </h3>
+                    <p class="shop-note">Sirven para comprar marcos de avatar. Cada marco cuesta 100.</p>
+                </div>
+                <div class="points-form">
+                    <label>Jugador <select id="points-user"></select></label>
+                    <label>Cantidad <input type="number" id="points-amount" min="1" max="100000" step="1" placeholder="100"></label>
+                    <label>Motivo (opcional) <input type="text" id="points-reason" maxlength="80" placeholder="Ej: Campeón Copa Navidad"></label>
+                </div>
+                <div class="points-actions">
+                    <button type="button" class="btn btn-primary" onclick="givePoints(1)">Dar puntos</button>
+                    <button type="button" class="btn btn-ghost" onclick="givePoints(-1)">Quitar puntos</button>
+                </div>
+                <div id="points-lists"></div>
             </div>
 
             <!-- TABLA DE CONFIGURACIÓN ORIGINAL -->
@@ -1256,7 +1278,8 @@
     <!-- PREVISUALIZACIÓN DE PERFIL FIJA (en móvil se muestra como panel inferior al tocar un nickname) -->
     <div id="user-hover-card" class="hidden fixed bottom-6 right-6 z-50 pointer-events-none w-80 bg-wine-950/95 border border-wine-800 rounded-2xl p-5 shadow-2xl backdrop-blur-md transition-all duration-200"></div>
 
-    <script src="script.js?v=2026122304"></script>
+    <script src="marcos.js?v=2026122305"></script>
+    <script src="script.js?v=2026122305"></script>
 
     <!-- MEJORAS EXTRA: swipe del carrusel, tap en móvil y aviso de servidor lento -->
     <script>

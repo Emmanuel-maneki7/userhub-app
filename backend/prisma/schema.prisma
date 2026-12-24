@@ -20,6 +20,37 @@ model User {
   tierRanks UserTierRank[]
   tags      Tag[]
   createdAt DateTime     @default(now())
+  wallet    Wallet?
+  frames    UserFrame[]
+  pointLog  PointLog[]
+}
+
+// 7AU Points de cada cuenta y el marco que lleva puesto
+model Wallet {
+  userId Int     @id
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  points Int     @default(0)
+  frame  String?
+}
+
+// Inventario de marcos comprados
+model UserFrame {
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  frame     String
+  createdAt DateTime @default(now())
+
+  @@id([userId, frame])
+}
+
+// Historial de 7AU Points entregados y gastados
+model PointLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount    Int
+  reason    String   @default("")
+  createdAt DateTime @default(now())
 }
 
 model Tier {

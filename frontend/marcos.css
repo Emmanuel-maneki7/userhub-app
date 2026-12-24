@@ -1,0 +1,126 @@
+/* ==========================================================================
+   MARCOS DE AVATAR (la lista de marcos está en marcos.js)
+   ========================================================================== */
+.fr {
+    --w: max(3px, calc(var(--s) * 0.07));
+    position: relative; display: inline-block; flex-shrink: 0; vertical-align: middle;
+    width: var(--s); height: var(--s); isolation: isolate;
+}
+.fr, .fr-ring, .fr::before, .fr > img, .fr-fx, .fr-fx::before, .fr-fx::after, .fr-none, .fr-none img { border-radius: 999px !important; }
+.fr-ring, .fr::before, .fr-fx { position: absolute; inset: 0; }
+.fr-ring { background: conic-gradient(var(--c1), var(--c2), var(--c3), var(--c2), var(--c1)); }
+.fr > img {
+    position: absolute; inset: var(--w); width: calc(100% - 2 * var(--w)) !important; height: calc(100% - 2 * var(--w)) !important;
+    object-fit: cover; background: #0c0506; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+.fr:not(.fr-sm)::before { content: ""; inset: -5px; z-index: -1; background: conic-gradient(var(--c1), var(--c2), var(--c3), var(--c1)); filter: blur(calc(var(--s) * 0.09)); opacity: 0.75; }
+.fr-fx { pointer-events: none; }
+.fr-none { display: block; width: 84px; height: 84px; padding: 6px; }
+.fr-none img { width: 100%; height: 100%; object-fit: cover; }
+
+/* --- Colores --- */
+[data-frame="sombra"]     { --c1: #000000; --c2: #7d62a8; --c3: #150c22; }
+[data-frame="rosa"]       { --c1: #ff3d9a; --c2: #ffd0e6; --c3: #ff0f7b; }
+[data-frame="azul"]       { --c1: #0a5bff; --c2: #7fe0ff; --c3: #1230c9; }
+[data-frame="morado"]     { --c1: #7a2cff; --c2: #e1b8ff; --c3: #3d0ba8; }
+[data-frame="fuego"]      { --c1: #ff3c00; --c2: #ffd23c; --c3: #c41200; }
+[data-frame="oro"]        { --c1: #9a6a10; --c2: #fff0b0; --c3: #e0a624; }
+[data-frame="esmeralda"]  { --c1: #047a4b; --c2: #7dffc4; --c3: #0bb36c; }
+[data-frame="hielo"]      { --c1: #9fe8ff; --c2: #ffffff; --c3: #46b6e8; }
+[data-frame="plata"]      { --c1: #6f7785; --c2: #ffffff; --c3: #aab3c2; }
+[data-frame="aurora"]     { --c1: #19e3c2; --c2: #8b6bff; --c3: #3cff9a; }
+[data-frame="atardecer"]  { --c1: #ff7a18; --c2: #ffcf6b; --c3: #e0308a; }
+[data-frame="sangre"]     { --c1: #2a0004; --c2: #e01226; --c3: #6b000d; }
+[data-frame="toxico"]     { --c1: #a6ff00; --c2: #f1ff9c; --c3: #3f9400; }
+[data-frame="sakura"]     { --c1: #ffb7d5; --c2: #fff3f8; --c3: #ff8fbc; }
+[data-frame="medianoche"] { --c1: #0a1445; --c2: #5b78ff; --c3: #050a26; }
+[data-frame="arcoiris"]   { --c1: #ff3b3b; --c2: #3bd1ff; --c3: #c03bff; }
+[data-frame="arcoiris"] .fr-ring, .fr[data-frame="arcoiris"]:not(.fr-sm)::before { background: conic-gradient(#ff3b3b, #ffb03b, #f6ff3b, #3bff7a, #3bd1ff, #6a5bff, #ff3bd4, #ff3b3b); }
+
+/* --- Animaciones --- */
+.fx-spin .fr-ring, .fx-spin::before { animation: frSpin 3s linear infinite; }
+
+.fx-pulse .fr-ring { animation: frSpin 7s linear infinite; }
+.fx-pulse::before { animation: frPulse 1.8s ease-in-out infinite alternate; }
+
+.fx-flicker .fr-ring { animation: frSpin 2.2s linear infinite; }
+.fx-flicker::before { animation: frFlicker 1.1s linear infinite; }
+
+.fx-smoke .fr-ring { animation: frSpin 6s linear infinite reverse; }
+.fx-smoke:not(.fr-sm)::before { inset: -9px; opacity: 1; background: conic-gradient(var(--c1), var(--c2), var(--c1), var(--c2), var(--c1)); animation: frSpin 5s linear infinite; }
+
+.fx-shine .fr-ring { background: conic-gradient(var(--c1), var(--c3), var(--c2), var(--c3), var(--c1), var(--c3), var(--c2), var(--c3), var(--c1)); animation: frSpin 5s linear infinite; }
+.fx-shine .fr-fx::before {
+    content: ""; position: absolute; inset: 0; animation: frSpin 2.6s linear infinite;
+    background: conic-gradient(transparent 0 78%, rgba(255, 255, 255, 0.95) 88%, transparent 96%);
+    -webkit-mask: radial-gradient(closest-side, transparent 85%, #000 87%); mask: radial-gradient(closest-side, transparent 85%, #000 87%);
+}
+
+.fx-orbit .fr-ring { animation: frSpin 5s linear infinite; }
+.fx-orbit .fr-fx { inset: -4px; animation: frSpin 3.4s linear infinite; }
+.fx-orbit .fr-fx::before, .fx-orbit .fr-fx::after {
+    content: ""; position: absolute; left: 50%; width: calc(var(--s) * 0.13); height: calc(var(--s) * 0.13); margin-left: calc(var(--s) * -0.065);
+    background: var(--c2); box-shadow: 0 0 10px 3px var(--c1);
+}
+.fx-orbit .fr-fx::before { top: calc(var(--s) * -0.03); }
+.fx-orbit .fr-fx::after { bottom: calc(var(--s) * -0.03); }
+/* Sakura: pétalos en vez de estrellas */
+[data-frame="sakura"].fx-orbit .fr-fx::before, [data-frame="sakura"].fx-orbit .fr-fx::after { height: calc(var(--s) * 0.19); background: #ffd9e8; border-radius: 80% 0 80% 0 !important; box-shadow: 0 0 6px #ff8fbc; }
+
+.fx-twinkle .fr-ring { animation: frSpin 8s linear infinite; }
+.fx-twinkle .fr-fx::before, .fx-twinkle .fr-fx::after {
+    content: ""; position: absolute; inset: -6px;
+    background:
+        radial-gradient(circle at 12% 28%, #fff 0 2px, transparent 3px), radial-gradient(circle at 82% 14%, #fff 0 2.5px, transparent 3.5px),
+        radial-gradient(circle at 94% 66%, #fff 0 2px, transparent 3px), radial-gradient(circle at 30% 94%, #fff 0 2.5px, transparent 3.5px);
+    animation: frTwinkle 1.5s ease-in-out infinite alternate;
+}
+.fx-twinkle .fr-fx::after { transform: rotate(48deg); animation-delay: -0.75s; }
+
+@keyframes frSpin { to { transform: rotate(360deg); } }
+@keyframes frPulse { from { transform: scale(0.94); opacity: 0.35; } to { transform: scale(1.1); opacity: 1; } }
+@keyframes frFlicker {
+    0%, 100% { transform: scale(1); opacity: 0.75; } 20% { transform: scale(1.09); opacity: 1; } 35% { transform: scale(0.98); opacity: 0.55; }
+    55% { transform: scale(1.12); opacity: 0.95; } 75% { transform: scale(1.02); opacity: 0.65; }
+}
+@keyframes frTwinkle { from { opacity: 0.1; } to { opacity: 1; } }
+
+/* El marco reemplaza el recuadro del avatar donde se use */
+.collectible-avatar.has-frame, .podium-avatar.has-frame, .hof-avatar.has-frame { width: auto; height: auto; overflow: visible; background: none; box-shadow: none !important; border: 0; }
+.collectible-avatar.has-frame { padding: 8px 0; }
+
+/* ==========================================================================
+   TIENDA E INVENTARIO (perfil)
+   ========================================================================== */
+#frame-shop { display: grid; gap: 1rem; margin-top: 2rem; }
+.shop-box { padding: 1.25rem; background: var(--panel); border: 1px solid var(--border); }
+.shop-box h3 { font-size: 1.35rem; color: var(--text); }
+.shop-note { font-size: 0.9rem; color: var(--muted); }
+.shop-wallet { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.shop-points { font-family: var(--display); font-size: 2.6rem; line-height: 1.1; background: var(--grad-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 0.75rem; margin-top: 1rem; }
+.shop-item { display: flex; flex-direction: column; align-items: center; gap: 0.8rem; padding: 1.3rem 0.6rem 0.8rem; background: var(--inner); border: 1px solid var(--border); }
+.shop-item.on { border-color: var(--wine-light); background: rgba(212, 42, 37, 0.2); }
+.shop-item b { font-size: 0.9rem; text-align: center; color: var(--text); }
+.shop-item button { width: 100%; min-height: 36px; font-size: 0.82rem; font-weight: 700; color: var(--text); background: rgba(255, 255, 255, 0.12); }
+.shop-item button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.22); }
+.shop-item button.buy:not(:disabled) { background: var(--grad); }
+.shop-item button.buy:hover:not(:disabled) { filter: brightness(1.15); }
+.shop-item button:disabled { color: var(--muted); cursor: default; background: rgba(255, 255, 255, 0.05); }
+.shop-item button:focus-visible { outline: 2px solid var(--wine-light); outline-offset: 2px; }
+
+/* Panel Admin */
+.points-form { display: grid; grid-template-columns: 1.4fr 0.8fr 1.6fr; gap: 0.75rem; }
+.points-form label { display: grid; gap: 0.35rem; font-size: 0.85rem; font-weight: 700; color: var(--text-2); }
+.points-form input, .points-form select { width: 100%; padding: 0.6rem 0.75rem; font-size: 0.9rem; color: var(--text); background: var(--input); border: 1px solid var(--border-strong); }
+.points-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.points-actions .btn { height: 2.6rem; font-size: 0.95rem; }
+#points-lists { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+#points-lists h4 { margin-bottom: 0.5rem; color: var(--text-2); }
+.points-list { max-height: 15rem; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.points-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.5rem 0.25rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+.points-list small { display: block; color: var(--muted); }
+.points-list b { color: var(--gold-2); font-variant-numeric: tabular-nums; }
+.points-list .plus { color: #6ee7b7; }
+.points-list .minus { color: #fca5a5; }
+@media (max-width: 767px) { .points-form, #points-lists { grid-template-columns: 1fr; } }
