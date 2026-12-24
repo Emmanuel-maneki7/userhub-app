@@ -2677,27 +2677,37 @@ button.bg-amber-600:hover, button.bg-amber-700:hover { background: #3a2229 !impo
 /* ==========================================================================
    SUIZO: CUADRO COMPACTO DE VERSUS + TABLA EDITABLE
    ========================================================================== */
-.sw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 6px; }
-.sw-grid-view { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+/* Versus en una sola columna; en pantallas anchas la tabla de posiciones va al costado */
+.sw-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.sw-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+@media (min-width: 1024px) {
+    .sw-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .sw-layout .rk { display: flex; flex-direction: column; }
+}
 .sw-match {
-    display: grid; grid-template-columns: 20px minmax(0, 1fr) auto minmax(0, 1fr); align-items: center;
-    height: 34px; border: 1px solid var(--border-strong); border-radius: 6px; overflow: hidden;
+    display: grid; grid-template-columns: 28px minmax(0, 1fr) auto minmax(0, 1fr); align-items: center;
+    height: 42px; border: 1px solid var(--border-strong); border-radius: 6px; overflow: hidden;
     background: var(--surface-2);
 }
-.sw-num { font-size: 10px; font-weight: 700; text-align: center; color: var(--subtle); }
-.sw-vs { padding: 0 5px; font-size: 10px; font-weight: 800; color: var(--gold-2); }
+.sw-num { font-size: 13px; font-weight: 700; text-align: center; color: var(--subtle); }
+.sw-vs { padding: 0 8px; font-size: 13px; font-weight: 800; color: var(--gold-2); }
 .sw-side {
-    height: 100%; min-width: 0; display: flex; align-items: center; gap: 5px; padding: 0 5px;
-    font-size: 12px; color: var(--text-2);
+    height: 100%; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px;
+    font-size: 16px; color: var(--text);
 }
 .sw-side-b { flex-direction: row-reverse; }
 .sw-side-b .bk-name { text-align: right; }
-.sw-tag { flex-shrink: 0; font-size: 10px; font-weight: 800; color: var(--accent); }
+.sw-tag { flex-shrink: 0; font-size: 13px; font-weight: 800; color: var(--accent); }
 .sw-side-b .sw-tag { color: #60a5fa; }
-.sw-av { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.sw-side .bk-name { font-weight: 700; }
+.sw-side .bk-bot { font-size: 17px; }
+.sw-side .bk-tick { font-size: 15px; }
+.sw-av { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
 .sw-win { background: rgba(16, 185, 129, 0.14); color: #6ee7b7; }
-.sw-lose { opacity: 0.5; }
-.sw-pick { width: 24px; height: 22px; font-size: 11px; }
+.sw-lose { opacity: 0.6; }
+.sw-pick { width: 32px; height: 28px; font-size: 14px; }
+.sw-alert { animation: swAlert 0.7s ease-in-out 3; }
+@keyframes swAlert { 50% { border-color: #fbbf24; background: rgba(251, 191, 36, 0.2); } }
 
 .sw-input {
     width: 4.2rem; padding: 0.25rem 0.3rem; text-align: center; font-size: 12px; font-weight: 700;
@@ -2888,3 +2898,12 @@ tbody tr:hover { background-color: rgba(255, 122, 74, 0.08); }
 .mode-line b { color: var(--text) !important; background: none !important; -webkit-text-fill-color: currentColor; text-shadow: none; }
 .mode-reroll { color: var(--gold-2); background: var(--gold-soft); border-color: rgba(255, 138, 60, 0.45); }
 ::-webkit-scrollbar-thumb { background: #4a2422; }
+
+/* Celular: el espacio es para el nombre completo (hasta dos líneas) */
+@media (max-width: 639px) {
+    .sw-match { grid-template-columns: 22px minmax(0, 1fr) auto minmax(0, 1fr); height: 46px; }
+    .sw-side { gap: 6px; padding: 0 5px; font-size: 14px; }
+    .sw-side .sw-tag, .sw-side .sw-av, .sw-side .bk-bot { display: none; }
+    .sw-side .bk-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.1; max-height: 2.2em; }
+    .sw-vs { padding: 0 4px; font-size: 12px; }
+}

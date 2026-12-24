@@ -2026,18 +2026,42 @@ function registerPlayedAgainst(roundObj) {
     });
 }
 
+// Avisa si faltan ganadores en la ronda actual y dice cuáles.
+// Devuelve true si se puede seguir (no falta ninguno o se eligió continuar igual).
+async function confirmPendingMatches() {
+    const evt = state.activeEvent;
+    const round = evt && evt.swissRounds[evt.currentRound - 1];
+    const pending = ((round && round.matches) || [])
+        .map((m, i) => ({ m, i }))
+        .filter(({ m }) => !m.winnerId);
+    if (pending.length === 0) return true;
+
+    const list = pending.slice(0, 10).map(({ m, i }) => `${i + 1}.  ${m.playerA.name}  vs  ${m.playerB ? m.playerB.name : 'LIBRE'}`);
+    if (pending.length > 10) list.push(`y ${pending.length - 10} más`);
+    const go = await openModal({
+        title: pending.length === 1 ? 'Falta 1 versus por marcar' : `Faltan ${pending.length} versus por marcar`,
+        message: `Aún no tienen ganador:\n\n${list.join('\n')}\n\nSi continúas, nadie sumará puntos en ${pending.length === 1 ? 'ese versus' : 'esos versus'}.`,
+        confirmText: 'Continuar igual',
+        cancelText: 'Volver y marcar',
+        danger: true
+    });
+    if (!go) {
+        const rows = document.querySelectorAll('#swiss-admin-container .sw-match.sw-pending');
+        rows.forEach(r => { r.classList.remove('sw-alert'); void r.offsetWidth; r.classList.add('sw-alert'); });
+        if (rows[0]) rows[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+    return go;
+}
+
 async function nextSwissRound() {
     let evt = state.activeEvent;
     let currentRoundObj = evt.swissRounds[evt.currentRound - 1];
     if (!currentRoundObj) return;
 
-    if (!currentRoundObj.matches.every(m => m.winnerId !== null)) {
-        if (!await confirmDialog("Hay partidas sin ganador marcado. ¿Deseas continuar a la siguiente ronda de todos modos?", { confirmText: 'Continuar' })) return;
-        evt = state.activeEvent;
-        if (!evt) return;
-        currentRoundObj = evt.swissRounds[evt.currentRound - 1];
-        if (!currentRoundObj) return;
-    }
+    if (!await confirmPendingMatches()) return;
+    evt = state.activeEvent;
+    if (!evt || evt.status !== 'SWISS' || evt.swissRounds[evt.currentRound - 1]?.roundNumber !== currentRoundObj.roundNumber) return;
+    currentRoundObj = evt.swissRounds[evt.currentRound - 1];
 
     saveHistoryState();
     currentRoundObj.isCompleted = true;
@@ -2054,9 +2078,12 @@ async function nextSwissRound() {
     refreshTournamentViews();
 }
 
-function addExtraSwissRound() {
+async function addExtraSwissRound() {
+    if (!state.activeEvent) return;
+    const roundBefore = state.activeEvent.currentRound;
+    if (!await confirmPendingMatches()) return;
     const evt = state.activeEvent;
-    if (!evt) return;
+    if (!evt || evt.status !== 'SWISS' || evt.currentRound !== roundBefore) return;
 
     saveHistoryState();
 
@@ -2125,7 +2152,7 @@ function askPlayoffOptions(total) {
 
 // Los PlayOffs del suizo usan el mismo bracket que el Play Off Directo (evt.direct)
 async function createPlayoffs() {
-    if (!state.activeEvent) return;
+    if (!state.activeEvent || !await confirmPendingMatches() || !state.activeEvent) return;
     const opts = await askPlayoffOptions(state.activeEvent.leaderboard.length);
     const evt = state.activeEvent;
     if (!opts || !evt || evt.status !== 'SWISS') return;
@@ -2196,7 +2223,11 @@ function setPlayoffWinner(roundIdx, matchIdx, winnerId) {
 
 async function finishAndSaveEvent() {
     if (!state.activeEvent) return;
-    if (!await confirmDialog("¿Deseas finalizar y guardar este torneo en el Historial de Eventos?", { confirmText: 'Finalizar y guardar' })) return;
+    const noChampion = !getEventChampion(state.activeEvent);
+    if (!await confirmDialog(noChampion
+        ? 'Todavía no hay campeón: faltan versus por marcar. Si finalizas ahora, el torneo se guardará sin ganador.'
+        : "¿Deseas finalizar y guardar este torneo en el Historial de Eventos?",
+        { confirmText: noChampion ? 'Finalizar sin ganador' : 'Finalizar y guardar', danger: noChampion })) return;
     // Se guarda la última versión, con lo que hayan marcado los demás moderadores
     if (eventDirty) await pushActiveEvent();
     await fetchActiveEventFromDB();
@@ -4507,9 +4538,9 @@ function swissMatchesHTML(round, roundIdx, isAdmin) {
             </div>`;
     };
     return `
-        <div class="sw-grid ${isAdmin ? '' : 'sw-grid-view'}">
+        <div class="sw-grid">
             ${round.matches.map((m, idx) => `
-                <div class="sw-match">
+                <div class="sw-match ${m.winnerId ? '' : 'sw-pending'}">
                     <span class="sw-num">${idx + 1}</span>
                     ${side(m.playerA, m, idx, 'A')}
                     <span class="sw-vs">VS</span>
@@ -4726,6 +4757,7 @@ function renderTournamentAdmin() {
             ` : ''}
 
             ${swissProgressHTML(state.activeEvent, roundObj)}
+            <div class="sw-layout">
             ${swissMatchesHTML(roundObj, state.activeEvent.currentRound - 1, true)}
 
             <div class="bg-[#0c0c0e] border border-wine-900 rounded-xl p-4">
@@ -4753,6 +4785,7 @@ function renderTournamentAdmin() {
                     </tbody>
                 </table>
                 </div>
+            </div>
             </div>
         `;
         spinSongIfChanged('swiss-admin-container', songKeyFor(state.activeEvent, roundObj), roundObj.currentSong);
@@ -4863,7 +4896,7 @@ async function renderUserEventsView(skipFetch = false) {
             ` : ''}
 
             ${(evt.status === 'SWISS' && currentSwissRound) ? `
-                <div class="space-y-6">
+                <div class="sw-layout">
                     <div class="space-y-4">
                         <div class="sw-head">
                             <h4 class="text-sm font-bold text-wine-300 uppercase tracking-wider">Enfrentamientos - Ronda ${evt.currentRound} de ${evt.maxSwissRounds}</h4>
