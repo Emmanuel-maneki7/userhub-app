@@ -41,6 +41,8 @@ const DEFAULT_TAGS = [{ name: 'VIP', color: '#c92a52' }, { name: 'PRO', color: '
 app.set('trust proxy', 1); // Render está detrás de un proxy: así se ve la IP real
 app.disable('x-powered-by');
 app.use(cors());
+// Un torneo grande (muchas rondas y fotos) pesa más que el resto de los datos
+app.use('/api/events', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '1mb' }));
 
 // =====================================================================
@@ -296,6 +298,7 @@ app.get('/api/tags', async (req, res) => {
 // GET: Historial de torneos finalizados (más reciente primero)
 app.get('/api/events/history', async (req, res) => {
   try {
+    res.set('Cache-Control', 'no-store');
     const rows = await prisma.eventHistory.findMany({ orderBy: { finishedAt: 'desc' } });
     const list = [];
     for (const row of rows) {
@@ -323,9 +326,39 @@ async function activeEventRows() {
   return list;
 }
 
+const eventChampion = (e) =>
+  (e.playoffs && e.playoffs.champion) || (e.direct && e.direct.champion) || (e.winners && e.winners[0]) || null;
+
+// Un torneo con campeón entra solo al historial, aunque nadie pulse "Finalizar y Guardar".
+// Si después se deshace al campeón, sale del historial hasta que haya uno de nuevo.
+async function syncHistory(evt, previous) {
+  const eventId = String(evt.id);
+  try {
+    if (eventChampion(evt)) {
+      const { _rev, ...payload } = historyPayload(evt);
+      const title = cleanText(String(evt.title), 200) || 'Torneo';
+      const data = JSON.stringify({ ...payload, id: eventId, status: 'FINISHED' });
+      await prisma.eventHistory.upsert({ where: { eventId }, update: { title, data }, create: { eventId, title, data } });
+    } else if (previous && eventChampion(previous)) {
+      await prisma.eventHistory.deleteMany({ where: { eventId } });
+    }
+  } catch (error) {
+    console.error('No se pudo actualizar el historial:', error);
+  }
+}
+
+// Al iniciar: recupera los torneos que ya tenían campeón y nadie guardó en el historial
+async function recoverFinishedEvents() {
+  try {
+    for (const { data } of await activeEventRows()) await syncHistory(data);
+  } catch (error) {
+    console.error('No se pudieron revisar los torneos terminados:', error);
+  }
+}
+
 // Datos cortos para la lista (sin rondas ni avatares)
 function eventSummary(e) {
-  const champion = (e.playoffs && e.playoffs.champion) || (e.direct && e.direct.champion) || (e.winners && e.winners[0]) || null;
+  const champion = eventChampion(e);
   return {
     id: e.id,
     type: e.type || 'SWISS',
@@ -1075,6 +1108,7 @@ app.post('/api/events/active', ...staff, oneAtATime(async (req, res) => {
     const data = JSON.stringify(eventData);
     if (existing) await prisma.event.update({ where: { id: existing.rowId }, data: { data } });
     else await prisma.event.create({ data: { data } });
+    await syncHistory(eventData, current);
     res.json(eventData);
   } catch (error) {
     console.error("Error al guardar evento:", error);
@@ -1094,9 +1128,15 @@ async function removeEvent(res, pick) {
   }
 }
 
-// DELETE: Eliminar un torneo en curso
-app.delete('/api/events/active/:id', ...staff, oneAtATime((req, res) =>
-  removeEvent(res, rows => rows.find(r => String(r.data.id) === req.params.id))));
+// DELETE: Quitar un torneo de los que están en curso.
+// Con ?discard=1 (botón "Eliminar Torneo") se borra también del historial.
+app.delete('/api/events/active/:id', ...staff, oneAtATime(async (req, res) => {
+  if (req.query.discard === '1') {
+    await prisma.eventHistory.deleteMany({ where: { eventId: req.params.id } })
+      .catch(error => console.error('No se pudo quitar del historial:', error));
+  }
+  return removeEvent(res, rows => rows.find(r => String(r.data.id) === req.params.id));
+}));
 
 // DELETE sin id (páginas abiertas con la versión anterior): solo si no hay duda de cuál es
 app.delete('/api/events/active', ...staff, oneAtATime(async (req, res) => {
@@ -1348,7 +1388,7 @@ async function ensureDatabase() {
 }
 
 if (require.main === module) {
-  ensureDatabase().finally(() => {
+  ensureDatabase().then(recoverFinishedEvents).finally(() => {
     app.listen(PORT, () => {
       console.log(`Servidor escuchando en el puerto ${PORT}`);
     });
@@ -1356,5 +1396,6 @@ if (require.main === module) {
 }
 
 app.ensureDatabase = ensureDatabase;
+app.recoverFinishedEvents = recoverFinishedEvents;
 
 module.exports = app;

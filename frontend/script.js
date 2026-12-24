@@ -415,7 +415,25 @@ function saveActiveEventToDB() {
 
     eventRev++;
     eventDirty = true;
+    if (serverRev === 0) markUnsavedEvent(state.activeEvent.id);
     scheduleEventSave(300);
+}
+
+// Recuerda en este navegador un torneo nuevo que aún no llega al servidor: si se recarga la
+// página antes de que se guarde, se vuelve a enviar en vez de perderse.
+function markUnsavedEvent(id) {
+    try {
+        if (id) localStorage.setItem('uh_unsaved_event', id);
+        else localStorage.removeItem('uh_unsaved_event');
+    } catch (e) { /* sin almacenamiento */ }
+}
+function resumeUnsavedEvent() {
+    const id = localStorage.getItem('uh_unsaved_event');
+    if (!id || !isPrivilegedUser()) return;
+    if (!state.activeEvent || state.activeEvent.id !== id) return markUnsavedEvent(null);
+    serverRev = 0;
+    eventDirty = true;
+    scheduleEventSave(0);
 }
 
 function scheduleEventSave(ms) {
@@ -445,6 +463,7 @@ async function pushActiveEvent() {
             serverRev = (body && body._rev) || null;
             lastSyncedJson = sent;
             saveFailWarned = false;
+            markUnsavedEvent(null);
         } else if (res.status === 409) {
             resolveEventConflict((body && body.current) || null);
         } else if (res.status === 401 || res.status === 403) {
@@ -637,6 +656,7 @@ async function fetchEventList() {
 }
 
 function closeOpenEvent() {
+    markUnsavedEvent(null);
     state.activeEvent = null;
     openEventId = null;
     lastSyncedJson = null;
@@ -828,7 +848,7 @@ async function fetchGlobalConfig() {
             fetch(`${API_BASE}/tiers`),
             fetch(`${API_BASE}/tabs`),
             fetch(`${API_BASE}/tags`),
-            fetch(`${API_BASE}/events/history`),
+            fetch(`${API_BASE}/events/history`, { cache: 'no-store' }),
             fetch(`${API_BASE}/live`, { cache: 'no-store' })
         ]);
 
@@ -1647,9 +1667,9 @@ function undoTournamentStep() {
 }
 
 // Quita un torneo en curso del servidor
-async function removeServerEvent(id) {
+async function removeServerEvent(id, discard = false) {
     try {
-        const res = await fetch(`${API_BASE}/events/active${multiEvents ? '/' + encodeURIComponent(id) : ''}`, { method: 'DELETE' });
+        const res = await fetch(`${API_BASE}/events/active${multiEvents ? '/' + encodeURIComponent(id) + (discard ? '?discard=1' : '') : ''}`, { method: 'DELETE' });
         if (res.ok) state.activeEvents = state.activeEvents.filter(e => e.id !== id);
         else console.error("El servidor no pudo borrar el torneo. Estado HTTP:", res.status);
         return res.ok;
@@ -1669,7 +1689,8 @@ async function deleteActiveEvent() {
     markEventRemovedLocally();
     closeOpenEvent();
     autoOpenEvent = false;
-    const ok = await removeServerEvent(id);
+    const ok = await removeServerEvent(id, true);
+    if (ok) state.eventHistory = state.eventHistory.filter(e => e.id !== id);
     refreshTournamentViews();
     alert(ok
         ? `El torneo "${title}" ha sido eliminado.`
@@ -2417,12 +2438,12 @@ async function finishAndSaveEvent() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(copy)
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `error ${res.status}`);
         const saved = await res.json().catch(() => copy);
         state.eventHistory = [saved, ...state.eventHistory.filter(e => e.id !== saved.id)];
     } catch (err) {
         console.error("No se pudo guardar en el historial:", err);
-        alert("⚠️ No se pudo guardar el torneo en el historial del servidor. El torneo sigue activo: inténtalo de nuevo.");
+        alert(`⚠️ No se pudo guardar el torneo en el historial (${err.message}). El torneo sigue activo: inténtalo de nuevo.`);
         return;
     }
 
@@ -5127,7 +5148,7 @@ function renderEventHistory() {
         return;
     }
 
-    container.innerHTML = state.eventHistory.map((evt, idx) => `
+    const card = (evt, idx) => `
         <div class="bg-wine-950/60 border border-wine-900 rounded-2xl p-6 space-y-4">
             <div class="flex items-center justify-between border-b border-wine-900 pb-3">
                 <div class="flex flex-wrap items-center gap-2">
@@ -5167,7 +5188,16 @@ function renderEventHistory() {
                 </div>
             `)}
         </div>
-    `).join('');
+    `;
+    // Si un registro está dañado, se muestra un aviso en su lugar y los demás siguen viéndose
+    container.innerHTML = state.eventHistory.map((evt, idx) => {
+        try {
+            return card(evt, idx);
+        } catch (err) {
+            console.error('No se pudo mostrar un torneo del historial:', evt, err);
+            return `<div class="bg-wine-950/60 border border-wine-900 rounded-2xl p-6"><b>${escapeHtml(evt && evt.title)}</b><p class="ev-info">No se pudo mostrar el detalle de este torneo.</p></div>`;
+        }
+    }).join('');
 }
 
 // FUNCIONES DE USUARIOS Y PERFILES
@@ -6790,6 +6820,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     fetchUsers().then(() => { renderPublicTiers(); renderHomeStats(); });
+    resumeUnsavedEvent();
     fetchActiveEventFromDB().then(() => {
         renderHomeStats();
     });
