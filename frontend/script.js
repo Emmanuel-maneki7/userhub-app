@@ -2864,7 +2864,7 @@ function directMatchHTML(m, group, r, mi, isAdmin) {
             ? '<span class="bk-bot">🤖</span>'
             : `<img src="${escapeHtml(p.avatar || '')}" class="bk-av" alt="">`;
         return `
-            <div class="bk-side ${isWin ? 'bk-win' : (isLose ? 'bk-lose' : '')}">
+            <div class="bk-side ${isWin ? 'bk-win' : (isLose ? 'bk-lose' : '')}" ${isWin ? `data-win="${bkKey(group, r, mi)}-${p.id}"` : ''}>
                 ${p.seed ? `<span class="bk-seed" title="Puesto en la tabla">${p.seed}</span>` : ''}
                 ${avatar}
                 <span class="bk-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
@@ -2938,8 +2938,8 @@ function bkDraw(board) {
             const x1 = sp.x + sp.w, y1 = sp.y + sp.h / 2;
             const x2 = tp.x,        y2 = tp.y + tp.h / 2;
             const xm = x2 - BK_GAP / 2;
-            const on = s.dataset.done === '1' ? ' class="on"' : '';
-            paths += `<path${on} d="M${x1} ${y1} H${xm} V${y2} H${x2}"/>`;
+            const on = s.dataset.done === '1' ? ` class="on${s.querySelector('.win-in') ? ' new' : ''}"` : '';
+            paths += `<path${on} pathLength="1" d="M${x1} ${y1} H${xm} V${y2} H${x2}"/>`;
         });
     });
 
@@ -4497,7 +4497,7 @@ function swissMatchesHTML(round, roundIdx, isAdmin) {
             ? '<span class="bk-bot">🤖</span>'
             : `<img src="${escapeHtml(p.avatar || '')}" class="sw-av" alt="">`);
         return `
-            <div class="sw-side sw-side-${letter.toLowerCase()} ${cls}">
+            <div class="sw-side sw-side-${letter.toLowerCase()} ${cls}" ${isWin ? `data-win="${roundIdx}-${idx}-${p.id}"` : ''}>
                 <span class="sw-tag">${letter}</span>
                 ${avatar}
                 <span class="bk-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
@@ -4543,6 +4543,57 @@ function swissEditRowsHTML(evt) {
                 ${cell('points', 'Puntos')}${cell('wins', 'Victorias')}${cell('losses', 'Derrotas')}
             </tr>`;
     }).join('');
+}
+
+// Ecualizador que acompaña a la canción en juego
+const EQ_HTML = '<span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
+
+// Anima solo a los ganadores que se acaban de marcar (no a todos en cada redibujo)
+const seenWins = {};
+function markFreshWins(containerId) {
+    const root = document.getElementById(containerId);
+    const evt = state.activeEvent;
+    if (!root || !evt) return;
+    const prev = seenWins[containerId];
+    const now = new Set();
+    root.querySelectorAll('[data-win]').forEach(el => {
+        now.add(el.dataset.win);
+        if (prev && prev.id === evt.id && !prev.wins.has(el.dataset.win)) el.classList.add('win-in');
+    });
+    seenWins[containerId] = { id: evt.id, wins: now };
+}
+
+// Avance del suizo: rondas y versus ya resueltos
+function swissProgressHTML(evt, round) {
+    const done = round.matches.filter(m => m.winnerId).length;
+    const total = round.matches.length;
+    return `
+        <div class="sw-progress">
+            <div class="sw-rounds" role="img" aria-label="Ronda ${evt.currentRound} de ${evt.maxSwissRounds}">
+                ${Array.from({ length: evt.maxSwissRounds }, (_, i) =>
+                    `<span class="${i + 1 < evt.currentRound ? 'done' : (i + 1 === evt.currentRound ? 'now' : '')}" style="--p:${i + 1 === evt.currentRound ? done / total : 1}"></span>`).join('')}
+            </div>
+            <span class="sw-count">${done === total ? 'Todos los versus listos' : `${done} de ${total} versus listos`}</span>
+        </div>`;
+}
+
+// Tabla de posiciones para los jugadores: en columnas, para verla completa
+function swissRankingHTML(evt) {
+    const list = evt.leaderboard;
+    return `
+        <ol class="rk" style="--rows:${Math.ceil(list.length / 2)}">
+            ${list.map((item, i) => {
+                const p = item.participant;
+                return `
+                    <li class="rk-row ${i < 3 && item.points > 0 ? 'rk-top' : ''}">
+                        <span class="rk-pos">${i + 1}</span>
+                        ${p.isBot ? '<span class="rk-av rk-bot">🤖</span>' : `<img src="${escapeHtml(p.avatar)}" class="rk-av" alt="">`}
+                        <span class="rk-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
+                        <span class="rk-wl">${item.wins}V ${item.losses}D</span>
+                        <span class="rk-pts">${item.points}<small>pts</small></span>
+                    </li>`;
+            }).join('')}
+        </ol>`;
 }
 
 // Tabla de posiciones del sistema suizo (se mantiene visible en PlayOffs y al finalizar)
@@ -4608,7 +4659,7 @@ function renderTournamentAdmin() {
     if (evtType === 'DIRECT' || evtType === 'SCORE') {
         const swissActive = document.getElementById('active-tournament-admin');
         if (swissActive) swissActive.classList.add('hidden');
-        if (evtType === 'DIRECT') renderDirectAdmin();
+        if (evtType === 'DIRECT') { renderDirectAdmin(); markFreshWins('direct-active-admin'); }
         else renderScoreAdmin();
         maybeCelebrate(state.activeEvent);
         return;
@@ -4660,7 +4711,7 @@ function renderTournamentAdmin() {
                 <div class="bg-gradient-to-r from-wine-950 via-wine-900 to-wine-950 p-4 rounded-xl border-2 border-amber-500/80 shadow-lg flex items-center justify-between">
                     <div class="flex items-center space-x-3">
                         <div class="p-2.5 bg-amber-500/20 text-amber-400 rounded-lg text-xl border border-amber-500/40">
-                            🎵
+                            ${EQ_HTML}
                         </div>
                         <div>
                             <span class="text-xs font-extrabold uppercase text-amber-400 tracking-wider block">La canción de esta ronda es:</span>
@@ -4674,6 +4725,7 @@ function renderTournamentAdmin() {
                 </div>
             ` : ''}
 
+            ${swissProgressHTML(state.activeEvent, roundObj)}
             ${swissMatchesHTML(roundObj, state.activeEvent.currentRound - 1, true)}
 
             <div class="bg-[#0c0c0e] border border-wine-900 rounded-xl p-4">
@@ -4740,6 +4792,7 @@ function renderTournamentAdmin() {
             ${swissStandingsHTML(state.activeEvent)}
         `;
     }
+    markFreshWins('swiss-admin-container');
     maybeCelebrate(state.activeEvent);
 }
 
@@ -4769,7 +4822,8 @@ async function renderUserEventsView(skipFetch = false) {
     const evt = state.activeEvent;
     if (evt.type === 'DIRECT') {
         container.innerHTML = renderDirectUserHTML(evt);
-        maybeCelebrate(evt);
+        markFreshWins('user-events-view-container');
+    maybeCelebrate(evt);
         return;
     }
     if (evt.type === 'SCORE') {
@@ -4778,7 +4832,8 @@ async function renderUserEventsView(skipFetch = false) {
         if (cur && evt.status === 'PLAYING') {
             spinSongIfChanged('user-events-view-container', scoreSongKey(evt, cur), cur.song);
         }
-        maybeCelebrate(evt);
+        markFreshWins('user-events-view-container');
+    maybeCelebrate(evt);
         return;
     }
     const currentSwissRound = (evt.status === 'SWISS' && evt.swissRounds.length > 0) ? evt.swissRounds[evt.currentRound - 1] : null;
@@ -4797,7 +4852,7 @@ async function renderUserEventsView(skipFetch = false) {
             ${currentSwissRound && currentSwissRound.currentSong ? `
                 <div class="bg-gradient-to-r from-wine-950 via-wine-900 to-wine-950 p-5 rounded-2xl border-2 border-amber-500/80 shadow-2xl flex items-center space-x-4 animate-bounce-short">
                     <div class="w-12 h-12 rounded-xl bg-amber-500/20 border border-amber-500/50 text-amber-400 flex items-center justify-center text-2xl flex-shrink-0">
-                        <i class="ph-bold ph-music-notes flex-shrink-0"></i>
+                        ${EQ_HTML}
                     </div>
                     <div>
                         <span class="text-xs font-black uppercase text-amber-400 tracking-widest block">La canción de esta ronda es:</span>
@@ -4810,35 +4865,16 @@ async function renderUserEventsView(skipFetch = false) {
             ${(evt.status === 'SWISS' && currentSwissRound) ? `
                 <div class="space-y-6">
                     <div class="space-y-4">
-                        <h4 class="text-sm font-bold text-wine-300 uppercase tracking-wider">Enfrentamientos - Ronda ${evt.currentRound}</h4>
+                        <div class="sw-head">
+                            <h4 class="text-sm font-bold text-wine-300 uppercase tracking-wider">Enfrentamientos - Ronda ${evt.currentRound} de ${evt.maxSwissRounds}</h4>
+                            ${swissProgressHTML(evt, currentSwissRound)}
+                        </div>
                         ${swissMatchesHTML(currentSwissRound, evt.currentRound - 1, false)}
                     </div>
 
                     <div>
                         <h4 class="text-sm font-bold text-wine-300 uppercase tracking-wider mb-4">Tabla de Posiciones</h4>
-                        <div class="bg-[#0c0c0e] border border-wine-900 rounded-xl p-4">
-                            <table class="w-full text-left text-xs">
-                                <thead class="text-wine-400 border-b border-wine-900">
-                                    <tr>
-                                        <th class="py-2">Puesto</th>
-                                        <th class="py-2">Jugador</th>
-                                        <th class="py-2 text-right">Pts</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="divide-y divide-wine-900/40">
-                                    ${evt.leaderboard.map((item, idx) => `
-                                        <tr>
-                                            <td class="py-2 font-bold text-wine-400">#${idx + 1}</td>
-                                            <td class="py-2 flex items-center space-x-2">
-                                                ${item.participant.isBot ? '🤖' : `<img src="${escapeHtml(item.participant.avatar)}" class="w-5 h-5 rounded-full object-cover">`}
-                                                <span class="font-bold text-slate-200">${escapeHtml(item.participant.name)}</span>
-                                            </td>
-                                            <td class="py-2 text-right font-black text-amber-400">${item.points}</td>
-                                        </tr>
-                                    `).join('')}
-                                </tbody>
-                            </table>
-                        </div>
+                        ${swissRankingHTML(evt)}
                     </div>
                 </div>
             ` : ''}
@@ -4856,6 +4892,7 @@ async function renderUserEventsView(skipFetch = false) {
     if (currentSwissRound && currentSwissRound.currentSong) {
         spinSongIfChanged('user-events-view-container', songKeyFor(evt, currentSwissRound), currentSwissRound.currentSong);
     }
+    markFreshWins('user-events-view-container');
     maybeCelebrate(evt);
 }
 

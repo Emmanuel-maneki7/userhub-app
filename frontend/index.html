@@ -8,6 +8,7 @@
 
     <!-- PWA: instalable como app en el móvil -->
     <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="logo.jpg">
     <link rel="apple-touch-icon" href="logo.jpg">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -73,7 +74,7 @@
     <style id="toast-styles"></style>
 
     <!-- ARCHIVO DE ESTILOS EXTERNO -->
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=2026122301">
 </head>
 <body class="bg-[#0d090a] text-zinc-100 min-h-screen flex flex-col font-sans selection:bg-wine-600 selection:text-white">
 
@@ -179,6 +180,38 @@
                     </div>
                 </div>
 
+
+                <!-- BARRA DE RITMO: minijuego (ritmo.js) -->
+                <div id="rhythm" class="rhythm">
+                    <div class="rh-text">
+                        <h2>Prueba tu ritmo</h2>
+                        <p>Marca las flechas y presiona <kbd>Espacio</kbd> cuando la bola llegue a la zona.</p>
+                    </div>
+                    <div class="rh-stage">
+                        <div class="rh-notes" aria-hidden="true"></div>
+                        <div class="rh-track" aria-hidden="true">
+                            <span class="rh-zone"></span>
+                            <span class="rh-ball"></span>
+                        </div>
+                        <div class="rh-pad">
+                            <button type="button" data-dir="left" aria-label="Izquierda"><i class="ph-bold ph-arrow-left"></i></button>
+                            <button type="button" data-dir="down" aria-label="Abajo"><i class="ph-bold ph-arrow-down"></i></button>
+                            <button type="button" data-dir="up" aria-label="Arriba"><i class="ph-bold ph-arrow-up"></i></button>
+                            <button type="button" data-dir="right" aria-label="Derecha"><i class="ph-bold ph-arrow-right"></i></button>
+                            <button type="button" data-dir="space" class="rh-space">Espacio</button>
+                        </div>
+                    </div>
+                    <div class="rh-side">
+                        <div class="rh-result" aria-live="polite">
+                            <span class="rh-judge"></span>
+                            <span class="rh-info"></span>
+                        </div>
+                        <div class="rh-actions">
+                            <button type="button" class="btn btn-primary rh-play"><span>Jugar</span></button>
+                            <button type="button" class="btn btn-ghost rh-mute" aria-pressed="false" aria-label="Quitar sonido" title="Quitar sonido"><i class="ph-bold ph-speaker-high"></i></button>
+                        </div>
+                    </div>
+                </div>
 
                 <!-- CÓMO FUNCIONA -->
                 <div class="space-y-6 text-left">
@@ -1257,7 +1290,8 @@
     <!-- PREVISUALIZACIÓN DE PERFIL FIJA (en móvil se muestra como panel inferior al tocar un nickname) -->
     <div id="user-hover-card" class="hidden fixed bottom-6 right-6 z-50 pointer-events-none w-80 bg-wine-950/95 border border-wine-800 rounded-2xl p-5 shadow-2xl backdrop-blur-md transition-all duration-200"></div>
 
-    <script src="script.js"></script>
+    <script src="script.js?v=2026122301"></script>
+    <script src="ritmo.js?v=2026122301"></script>
 
     <!-- MEJORAS EXTRA: swipe del carrusel, tap en móvil y aviso de servidor lento -->
     <script>
