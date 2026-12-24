@@ -265,7 +265,8 @@ let state = {
     clans: JSON.parse(localStorage.getItem('uh_clans')) || ['Sin Familia / Ninguno', 'TalentYouth', 'Audition Kings'],
     assignments: {},   // se arma con las etiquetas que devuelve el servidor para cada usuario
     users: [],
-    activeEvent: JSON.parse(localStorage.getItem('uh_active_event')) || null,
+    activeEvent: JSON.parse(localStorage.getItem('uh_active_event')) || null, // el torneo abierto en este navegador
+    activeEvents: [],  // resumen de todos los torneos en curso
     eventHistory: []   // historial compartido: viene del servidor
 };
 
@@ -352,6 +353,7 @@ function syncPoolForms(evt) {
 }
 
 function syncTournamentSetupUI() {
+    renderEventLobby();
     syncPoolForms(state.activeEvent);
     const area = document.getElementById('event-registration-area');
     if (area) {
@@ -374,6 +376,11 @@ let eventRev = 0;          // sube con cada cambio/borrado local (descarta respu
 let eventDirty = false;    // hay cambios locales aún no confirmados por el servidor
 let serverRev = null;      // versión del torneo que se conoce del servidor (0 = no hay torneo, null = desconocida)
 let eventSaving = false;
+let multiEvents = true;     // false si el servidor aún no se actualizó y solo admite un torneo
+let creatingEvent = false;  // se está llenando el formulario de un torneo nuevo
+let openEventId = (state.activeEvent && state.activeEvent.id) || sessionStorage.getItem('uh_open_event') || null;
+let autoOpenEvent = true;   // con un solo torneo en curso se entra directo
+const undoStacks = {};      // pasos de "Retroceder" de cada torneo abierto en esta sesión
 let saveFailWarned = false;
 let tournamentViewStale = false; // llegó un cambio mientras se escribía: se dibuja al terminar
 
@@ -388,6 +395,8 @@ let lastSyncedJson = state.activeEvent ? eventPayloadJson(state.activeEvent) : n
 
 function persistActiveEventLocal() {
     try {
+        if (openEventId) sessionStorage.setItem('uh_open_event', openEventId);
+        else sessionStorage.removeItem('uh_open_event');
         if (state.activeEvent && isPrivilegedUser()) {
             localStorage.setItem('uh_active_event', JSON.stringify(state.activeEvent));
         } else {
@@ -475,10 +484,11 @@ function resolveEventConflict(remote) {
     lastSyncedJson = remote ? JSON.stringify(remote) : null;
     eventRev++;
 
-    if (isNew && (!remote || (base && remote.id === base.id))) return; // el reemplazo ya se confirmó: se vuelve a enviar
+    if (isNew && (!remote || remote.id === local.id || (base && remote.id === base.id))) return; // el reemplazo ya se confirmó: se vuelve a enviar
 
     if (!remote || remote.id !== local.id) {
         state.activeEvent = remote;
+        openEventId = remote ? remote.id : null;
         showToast(remote
             ? `Otro moderador creó el torneo "${remote.title}". Ahora se muestra ese.`
             : 'Otro moderador eliminó o finalizó este torneo.', 'warning');
@@ -581,54 +591,204 @@ function isValidEvent(data) {
     return !!data && typeof data === 'object' && !!data.title && !!data.status;
 }
 
+// Resumen de un torneo para la lista (mismo formato que envía el servidor)
+function summarizeEvent(e) {
+    const champion = getEventChampion(e);
+    return {
+        id: e.id,
+        type: e.type || 'SWISS',
+        title: e.title,
+        status: e.status,
+        round: e.currentRound || 0,
+        rounds: (e.type === 'SCORE' ? e.totalRounds : e.maxSwissRounds) || 0,
+        players: (e.participants || []).filter(p => p.id !== 'bot-bye').length,
+        champion: champion ? champion.name : null
+    };
+}
+
+// Torneos que puede ver esta persona (los jugadores no ven los que aún están en inscripción)
+function visibleEvents() {
+    const open = state.activeEvent;
+    const list = state.activeEvents.map(e => (open && e.id === open.id ? { ...e, ...summarizeEvent(open) } : e));
+    if (open && !list.some(e => e.id === open.id)) list.push(summarizeEvent(open));
+    return list
+        .filter(e => isPrivilegedUser() || e.status !== 'SETUP')
+        .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+}
+
+async function fetchJson(path) {
+    // cache:'no-store' + parámetro único: evita que el navegador devuelva una respuesta vieja
+    const res = await fetch(`${API_BASE}${path}?_=${Date.now()}`, { cache: 'no-store' });
+    if (res.status === 404 || res.status === 204) return { missing: true };
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return { data: await res.json() };
+}
+
+async function fetchEventList() {
+    const list = await fetchJson('/events/active/list');
+    multiEvents = !list.missing;
+    if (multiEvents) {
+        state.activeEvents = Array.isArray(list.data) ? list.data : [];
+        return null;
+    }
+    const only = (await fetchJson('/events/active')).data;
+    state.activeEvents = isValidEvent(only) ? [{ ...summarizeEvent(only), rev: only._rev }] : [];
+    return only;
+}
+
+function closeOpenEvent() {
+    state.activeEvent = null;
+    openEventId = null;
+    lastSyncedJson = null;
+    serverRev = 0;
+    persistActiveEventLocal();
+}
+
+// Actualiza la lista de torneos en curso y el que está abierto
 async function fetchActiveEventFromDB() {
     // Si hay cambios locales sin confirmar, no se pisan con datos del servidor
-    if (eventDirty) return;
+    const wasDirty = eventDirty;
     const revAtStart = eventRev;
+    const outdated = () => wasDirty || eventDirty || revAtStart !== eventRev;
 
     try {
-        // cache:'no-store' + parámetro único: evita que el navegador devuelva una respuesta vieja
-        const res = await fetch(`${API_BASE}/events/active?_=${Date.now()}`, { cache: 'no-store' });
+        const only = await fetchEventList();
+        if (outdated()) return;
 
-        // Si mientras esperábamos hubo un cambio local, esta respuesta ya está vieja
-        if (eventDirty || revAtStart !== eventRev) return;
-
-        // 404 / 204 = "no hay evento activo"
-        if (res.status === 404 || res.status === 204) {
-            state.activeEvent = null;
-            lastSyncedJson = null;
-            serverRev = 0;
-            persistActiveEventLocal();
+        // Con un solo torneo se entra directo, sin tener que elegir
+        if (!openEventId && !creatingEvent && autoOpenEvent) {
+            const options = visibleEvents();
+            if (options.length === 1) openEventId = options[0].id;
+        }
+        const item = state.activeEvents.find(e => e.id === openEventId);
+        if (!item) {
+            const title = state.activeEvent && state.activeEvent.title;
+            const hadId = !!openEventId;
+            closeOpenEvent();
+            if (title) {
+                // Terminó mientras lo veía: no se salta solo a otro torneo para evitar confusiones
+                autoOpenEvent = false;
+                if (isPrivilegedUser()) showToast(`"${title}" ya fue finalizado o eliminado.`, 'info');
+            } else if (hadId) {
+                return fetchActiveEventFromDB(); // el guardado de una visita anterior ya no existe
+            }
             return;
         }
-        if (!res.ok) return; // error del servidor: se conserva lo que había
+        if (state.activeEvent && state.activeEvent.id === item.id && item.rev && item.rev === serverRev) return; // sin cambios
 
-        let data = null;
-        const text = await res.text();
-        if (eventDirty || revAtStart !== eventRev) return;
+        const data = multiEvents ? (await fetchJson(`/events/active/${encodeURIComponent(item.id)}`)).data : only;
+        if (outdated() || openEventId !== item.id) return;
+        if (!isValidEvent(data)) return closeOpenEvent();
 
-        if (text) {
-            try { data = JSON.parse(text); } catch (e) { data = null; }
-            if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { data = null; } }
-        }
-
-        if (isValidEvent(data)) {
-            serverRev = data._rev || null;
-            delete data._rev;
-            if (state.activeEvent && state.activeEvent.historyStates && state.activeEvent.id === data.id) {
-                data.historyStates = state.activeEvent.historyStates;
-            }
-            state.activeEvent = data;
-            lastSyncedJson = eventPayloadJson(data);
-        } else {
-            // null, {} o respuesta sin evento = fue eliminado: todos (también admin/mod) lo dejan de ver
-            state.activeEvent = null;
-            lastSyncedJson = null;
-            serverRev = 0;
-        }
+        serverRev = data._rev || null;
+        delete data._rev;
+        const same = state.activeEvent && state.activeEvent.id === data.id;
+        data.historyStates = (same && state.activeEvent.historyStates) || undoStacks[data.id] || [];
+        state.activeEvent = data;
+        lastSyncedJson = eventPayloadJson(data);
         persistActiveEventLocal();
     } catch (err) {
-        console.error("Error obteniendo evento activo de DB:", err);
+        console.error("Error obteniendo torneos de DB:", err); // se conserva lo que había
+    }
+}
+
+// Termina de guardar el torneo abierto antes de pasar a otro. false = no se pudo guardar.
+async function leaveOpenEvent() {
+    for (let i = 0; i < 20 && state.activeEvent && eventDirty; i++) {
+        clearTimeout(saveEventTimer);
+        await pushActiveEvent();
+        if (eventDirty) await new Promise(r => setTimeout(r, 200));
+    }
+    if (state.activeEvent && eventDirty) {
+        scheduleEventSave(1000);
+        showToast('El último cambio de este torneo aún no se guarda. Revisa tu conexión e inténtalo de nuevo.', 'warning');
+        return false;
+    }
+    if (state.activeEvent) undoStacks[state.activeEvent.id] = state.activeEvent.historyStates || [];
+    clearTimeout(saveEventTimer);
+    eventRev++;
+    eventDirty = false;
+    lastChampionKey = undefined;                     // que no suene como campeón recién coronado
+    Object.keys(songKeys).forEach(k => delete songKeys[k]);
+    closeOpenEvent();
+    return true;
+}
+
+// Entrar a un torneo de la lista
+async function openTournament(id) {
+    if (state.activeEvent && state.activeEvent.id === id) return;
+    if (!await leaveOpenEvent()) return;
+    creatingEvent = false;
+    openEventId = id;
+    renderEventLobby();
+    await fetchActiveEventFromDB();
+    if (openEventId === id && !state.activeEvent) showToast('No se pudo abrir el torneo. Inténtalo de nuevo.', 'error');
+    refreshTournamentViews();
+}
+
+// Mostrar el formulario para crear otro torneo (los demás siguen en curso)
+async function startCreatingEvent() {
+    if (creatingEvent || !await leaveOpenEvent()) return;
+    creatingEvent = true;
+    ['event-title-input', 'direct-title-input', 'score-title-input'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    });
+    refreshTournamentViews();
+    const first = document.querySelector('#view-tournaments [id$="-title-input"]:not(.hidden *)');
+    if (first) first.focus();
+}
+
+function eventStatusText(e) {
+    if (e.champion) return `Ganador: ${e.champion}`;
+    if (e.status === 'SETUP') return 'En inscripción';
+    if (e.status === 'SWISS' || e.status === 'PLAYING') return `Ronda ${e.round} de ${e.rounds}`;
+    return 'En PlayOffs';
+}
+
+function eventCardsHTML(list) {
+    const kinds = { SWISS: ['ph-trophy', 'Torneo suizo'], DIRECT: ['ph-lightning', 'Play Off Directo'], SCORE: ['ph-list-numbers', 'Por puntaje'] };
+    return list.map(e => {
+        const [icon, kind] = kinds[e.type] || kinds.SWISS;
+        const open = e.id === openEventId;
+        return `
+            <button type="button" class="ev-card ${open ? 'open' : ''}" ${open ? 'aria-current="true"' : ''} onclick="openTournament('${escapeHtml(e.id)}')">
+                <span class="ev-kind"><i class="ph-bold ${icon}"></i> ${kind}</span>
+                <b class="ev-title">${escapeHtml(e.title)}</b>
+                <span class="ev-info">${escapeHtml(eventStatusText(e))}, ${e.players} ${e.players === 1 ? 'jugador' : 'jugadores'}</span>
+                <span class="ev-go">${open ? 'Abierto' : 'Entrar'}</span>
+            </button>`;
+    }).join('');
+}
+
+// Lista de torneos en curso (panel de moderadores y vista de jugadores)
+function renderEventLobby() {
+    const list = visibleEvents();
+    const admin = document.getElementById('tourn-lobby');
+    if (admin && isPrivilegedUser()) {
+        const mode = state.activeEvent ? 'open' : (creatingEvent || list.length === 0 ? 'create' : 'pick');
+        const view = document.getElementById('view-tournaments');
+        ['open', 'create', 'pick'].forEach(m => view.classList.toggle('mode-' + m, m === mode));
+        if (mode === 'open' && tournamentTab !== tabForEvent(state.activeEvent)) setTournamentTab(tabForEvent(state.activeEvent));
+
+        admin.innerHTML = list.length === 0 ? '' : `
+            <h3 class="ev-head">Torneos en curso</h3>
+            <div class="ev-cards">
+                ${eventCardsHTML(list)}
+                ${multiEvents ? `
+                    <button type="button" class="ev-card ev-new ${mode === 'create' ? 'open' : ''}" onclick="startCreatingEvent()">
+                        <i class="ph-bold ph-plus"></i>
+                        <b class="ev-title">Crear torneo</b>
+                    </button>` : ''}
+            </div>
+            ${mode === 'pick' ? '<p class="ev-hint">Elige a cuál quieres entrar o crea uno nuevo.</p>' : ''}`;
+    }
+    const pub = document.getElementById('events-lobby');
+    if (pub) {
+        const needed = list.length > 1 || (list.length === 1 && !state.activeEvent);
+        pub.innerHTML = needed ? `
+            <h3 class="ev-head">Hay ${list.length} ${list.length === 1 ? 'torneo' : 'torneos'} en curso</h3>
+            <div class="ev-cards">${eventCardsHTML(list)}</div>` : '';
     }
 }
 
@@ -636,6 +796,10 @@ async function fetchActiveEventFromDB() {
 const undoAfter = new WeakMap();
 
 function saveState() {
+    if (state.activeEvent) {
+        openEventId = state.activeEvent.id;
+        creatingEvent = false;
+    }
     const steps = state.activeEvent && state.activeEvent.historyStates;
     const lastStep = steps && steps[steps.length - 1];
     if (lastStep && !undoAfter.has(lastStep)) undoAfter.set(lastStep, eventPayloadJson(state.activeEvent));
@@ -730,6 +894,8 @@ function navigateTo(viewId) {
     }
 
     resetPasswordToggles();
+    if (viewId !== 'view-tournaments') creatingEvent = false;
+    autoOpenEvent = true;
 
     const sections = document.querySelectorAll('.view-section');
     sections.forEach(section => section.classList.add('hidden'));
@@ -753,7 +919,6 @@ function navigateTo(viewId) {
     if (viewId === 'view-tiers') fetchUsers().then(() => renderPublicTiers());
     if (viewId === 'view-admin') fetchUsers().then(() => renderAdminPanel());
     if (viewId === 'view-tournaments') Promise.all([fetchUsers(), fetchActiveEventFromDB()]).then(() => {
-        if (state.activeEvent) setTournamentTab(tabForEvent(state.activeEvent));
         renderTournamentAdmin();
         syncTournamentSetupUI();
     });
@@ -1125,6 +1290,7 @@ function isEditingIn(viewId) {
 
 async function refreshEverything() {
     const evtBefore = JSON.stringify(state.activeEvent);
+    const listBefore = JSON.stringify(state.activeEvents);
     await Promise.all([fetchUsers(), fetchActiveEventFromDB()]);
     lastFullRefresh = Date.now();
     const eventChanged = JSON.stringify(state.activeEvent) !== evtBefore;
@@ -1135,6 +1301,7 @@ async function refreshEverything() {
     if (isViewOpen('view-tiers')) renderPublicTiers();
     if (isViewOpen('view-event-history')) renderEventHistory();
     if (isViewOpen('view-live')) renderLiveView();
+    if (JSON.stringify(state.activeEvents) !== listBefore) renderEventLobby();
     if (isViewOpen('view-events') && eventChanged) renderUserEventsView(true);
     if (eventChanged) tournamentViewStale = true;
     refreshStaleTournament();
@@ -1309,7 +1476,7 @@ async function startNewEvent() {
         .map(s => s.trim())
         .filter(s => s.length > 0);
 
-    if (!(await confirmReplaceActiveEvent())) return;
+    if (!(await prepareNewEvent())) return;
 
     state.activeEvent = {
         id: 'evt-' + Date.now(),
@@ -1329,8 +1496,7 @@ async function startNewEvent() {
 
     saveState();
     
-    document.getElementById('event-registration-area').classList.remove('hidden');
-    renderParticipantsBadges();
+    refreshTournamentViews();
     alert(`Evento "${title}" creado. Ahora inscribe a los participantes.`);
 }
 
@@ -1477,36 +1643,34 @@ function undoTournamentStep() {
     refreshTournamentViews();
 }
 
+// Quita un torneo en curso del servidor
+async function removeServerEvent(id) {
+    try {
+        const res = await fetch(`${API_BASE}/events/active${multiEvents ? '/' + encodeURIComponent(id) : ''}`, { method: 'DELETE' });
+        if (res.ok) state.activeEvents = state.activeEvents.filter(e => e.id !== id);
+        else console.error("El servidor no pudo borrar el torneo. Estado HTTP:", res.status);
+        return res.ok;
+    } catch (err) {
+        console.error("Error al borrar el torneo en el servidor:", err);
+        return false;
+    }
+}
+
 async function deleteActiveEvent() {
     if (!state.activeEvent) return;
+    const { id, title } = state.activeEvent;
 
-    const confirmacion = await confirmDialog(`¿Estás seguro de que deseas eliminar permanentemente el torneo activo "${state.activeEvent.title}"? Esta acción no se puede deshacer.`, { danger: true, confirmText: 'Eliminar torneo' });
-    if (!confirmacion) return;
+    if (!await confirmDialog(`¿Estás seguro de que deseas eliminar permanentemente el torneo "${title}"? Esta acción no se puede deshacer.`, { danger: true, confirmText: 'Eliminar torneo' })) return;
 
+    if (!state.activeEvent || state.activeEvent.id !== id) return;
     markEventRemovedLocally();
-    state.activeEvent = null;
-    localStorage.removeItem('uh_active_event');
-
-    let serverOk = true;
-    try {
-        const res = await fetch(`${API_BASE}/events/active`, {
-            method: 'DELETE'
-        });
-        if (!res.ok) {
-            serverOk = false;
-            console.error("El servidor no pudo borrar el evento. Estado HTTP:", res.status);
-        }
-    } catch (err) {
-        serverOk = false;
-        console.error("Error al borrar evento activo en servidor:", err);
-    }
-
+    closeOpenEvent();
+    autoOpenEvent = false;
+    const ok = await removeServerEvent(id);
     refreshTournamentViews();
-    if (serverOk) {
-        alert("El torneo activo ha sido eliminado correctamente.");
-    } else {
-        alert("⚠️ Se eliminó en tu panel, pero el servidor NO confirmó el borrado: los demás usuarios podrían seguir viéndolo. Revisa la ruta DELETE /api/events/active en el backend.");
-    }
+    alert(ok
+        ? `El torneo "${title}" ha sido eliminado.`
+        : "⚠️ El servidor NO confirmó el borrado: el torneo volverá a aparecer en la lista. Inténtalo de nuevo.");
 }
 
 async function deleteHistoryEvent(index) {
@@ -2260,11 +2424,8 @@ async function finishAndSaveEvent() {
     }
 
     markEventRemovedLocally();
-    fetch(`${API_BASE}/events/active`, { method: 'DELETE' })
-        .then(res => { if (!res.ok) console.error("El servidor no pudo borrar el evento. Estado HTTP:", res.status); })
-        .catch(err => console.error(err));
-
-    state.activeEvent = null;
+    closeOpenEvent();
+    if (!await removeServerEvent(copy.id)) showToast('Se guardó en el historial, pero sigue en la lista de torneos en curso. Elimínalo desde ahí.', 'warning');
 
     saveState();
     alert("Torneo guardado con éxito en el Historial.");
@@ -2596,10 +2757,13 @@ function getEventChampion(e) {
 // ---------------------------------------------------------------------
 //  ACCIONES DE LA PESTAÑA "PLAY OFF DIRECTO"
 // ---------------------------------------------------------------------
-async function confirmReplaceActiveEvent() {
-    if (!state.activeEvent) return true;
-    return await confirmDialog(
-        `Ya hay un torneo activo: "${state.activeEvent.title}". Si creas uno nuevo, se reemplazará y se perderá su progreso. ¿Continuar?`,
+// Antes de crear un torneo: termina de guardar el que estaba abierto. Los demás siguen en curso.
+async function prepareNewEvent() {
+    if (multiEvents) return leaveOpenEvent();
+    if (state.activeEvents.length === 0) return true;
+    // Servidor aún sin actualizar: solo admite un torneo
+    return confirmDialog(
+        `Ya hay un torneo activo: "${state.activeEvents[0].title}". Si creas uno nuevo, se reemplazará y se perderá su progreso. ¿Continuar?`,
         { danger: true, confirmText: 'Reemplazar' }
     );
 }
@@ -2644,7 +2808,7 @@ async function startDirectEvent() {
     const lowerSongPool = parseSongList((document.getElementById('direct-lower-song-list-input') || {}).value);
     const hasLower = directLowerEnabled;
 
-    if (!(await confirmReplaceActiveEvent())) return;
+    if (!(await prepareNewEvent())) return;
 
     state.activeEvent = {
         id: 'evt-' + Date.now(),
@@ -2668,8 +2832,7 @@ async function startDirectEvent() {
 
     directUiLoadedFor = state.activeEvent.id;
     saveState();
-    syncTournamentSetupUI();
-    renderTournamentAdmin();
+    refreshTournamentViews();
     alert(`Evento "${title}" creado. Ahora inscribe a los participantes.`);
 }
 
@@ -2862,7 +3025,6 @@ function syncDirectUI() {
         if (ti && !ti.value) ti.value = evt.title;
     }
 
-    syncTournamentNotices();
     syncScoreUI();
 }
 
@@ -3614,7 +3776,7 @@ async function startScoreEvent() {
     }
     const songPool = parseSongList((document.getElementById('score-song-list-input') || {}).value);
 
-    if (!(await confirmReplaceActiveEvent())) return;
+    if (!(await prepareNewEvent())) return;
 
     state.activeEvent = {
         id: 'evt-' + Date.now(),
@@ -3642,8 +3804,7 @@ async function startScoreEvent() {
     scoreUiLoadedFor = state.activeEvent.id;
     scoreViewFor = null;
     saveState();
-    syncTournamentSetupUI();
-    renderTournamentAdmin();
+    refreshTournamentViews();
     alert(`Evento "${title}" creado. Ahora inscribe a los participantes.`);
 }
 
@@ -4072,27 +4233,8 @@ function syncScoreUI() {
     }
 }
 
-function tournamentTypeLabel(evt) {
-    if (evt.type === 'DIRECT') return 'Play Off Directo';
-    if (evt.type === 'SCORE') return 'torneo por puntaje';
-    return 'torneo suizo';
-}
 
 // Avisa en cada pestaña cuando el torneo activo es de otro tipo
-function syncTournamentNotices() {
-    const evt = state.activeEvent;
-    const type = evt ? (evt.type || 'SWISS') : null;
-    [['swiss-notice', 'SWISS'], ['direct-notice', 'DIRECT'], ['score-notice', 'SCORE']].forEach(([id, t]) => {
-        const el = document.getElementById(id);
-        if (!el) return;
-        if (evt && type !== t) {
-            el.textContent = `Hay un ${tournamentTypeLabel(evt)} activo ("${evt.title}"). Si creas uno nuevo aquí, lo reemplazará.`;
-            el.classList.remove('hidden');
-        } else {
-            el.classList.add('hidden');
-        }
-    });
-}
 
 function tabForEvent(evt) {
     if (!evt) return 'swiss';
@@ -4831,8 +4973,14 @@ function renderTournamentAdmin() {
 
 async function renderUserEventsView(skipFetch = false) {
     if (!skipFetch) await fetchActiveEventFromDB();
+    renderEventLobby();
     const container = document.getElementById('user-events-view-container');
     if (!container) return;
+
+    if (!state.activeEvent && visibleEvents().length > 0) {
+        container.innerHTML = ''; // la lista de arriba permite elegir
+        return;
+    }
 
     if (!state.activeEvent || state.activeEvent.status === 'SETUP') {
         container.innerHTML = `
@@ -6355,11 +6503,10 @@ function renderHomeStats() {
 
     const banner = document.getElementById('live-banner');
     const title = document.getElementById('live-banner-title');
-    const evt = state.activeEvent;
     if (banner) {
-        const live = !!(evt && evt.status && evt.status !== 'SETUP');
-        banner.classList.toggle('hidden', !live);
-        if (live && title) title.textContent = evt.title;
+        const live = state.activeEvents.filter(e => e.status !== 'SETUP');
+        banner.classList.toggle('hidden', live.length === 0);
+        if (live.length && title) title.textContent = live.length === 1 ? live[0].title : `${live.length} torneos en curso`;
     }
 
     renderHallOfFame();

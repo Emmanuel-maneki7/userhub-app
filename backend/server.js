@@ -309,14 +309,64 @@ app.get('/api/events/history', async (req, res) => {
   }
 });
 
-// GET: Obtener el torneo activo
+// ----- Torneos en curso: cada uno es una fila de Event y se identifica por el "id" de sus datos
+async function activeEventRows() {
+  const rows = await prisma.event.findMany({ orderBy: { updatedAt: 'desc' } });
+  const list = [];
+  for (const row of rows) {
+    try {
+      const data = JSON.parse(row.data);
+      if (data && data.id) list.push({ rowId: row.id, data });
+    } catch (e) { /* fila dañada: se omite */ }
+  }
+  return list;
+}
+
+// Datos cortos para la lista (sin rondas ni avatares)
+function eventSummary(e) {
+  const champion = (e.playoffs && e.playoffs.champion) || (e.direct && e.direct.champion) || (e.winners && e.winners[0]) || null;
+  return {
+    id: e.id,
+    type: e.type || 'SWISS',
+    title: e.title,
+    status: e.status,
+    round: e.currentRound || 0,
+    rounds: (e.type === 'SCORE' ? e.totalRounds : e.maxSwissRounds) || 0,
+    players: (e.participants || []).filter(p => p.id !== 'bot-bye').length,
+    champion: champion ? champion.name : null,
+    rev: e._rev || 0
+  };
+}
+
+// GET: Lista de torneos en curso
+app.get('/api/events/active/list', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    res.json((await activeEventRows()).map(r => eventSummary(r.data)));
+  } catch (error) {
+    console.error("Error al obtener los torneos:", error);
+    res.status(500).json({ error: "Error al obtener los torneos" });
+  }
+});
+
+// GET: Un torneo en curso completo
+app.get('/api/events/active/:id', async (req, res) => {
+  try {
+    const found = (await activeEventRows()).find(r => String(r.data.id) === req.params.id);
+    if (!found) return res.status(404).json({ error: "Ese torneo ya no está en curso" });
+    res.set('Cache-Control', 'no-store');
+    res.json(found.data);
+  } catch (error) {
+    console.error("Error al obtener el torneo:", error);
+    res.status(500).json({ error: "Error al obtener el torneo" });
+  }
+});
+
+// GET: El torneo con el último cambio (lo usan las páginas que siguen abiertas con la versión anterior)
 app.get('/api/events/active', async (req, res) => {
   try {
-    const activeEvent = await prisma.event.findFirst({
-      orderBy: { updatedAt: 'desc' }
-    });
-    if (!activeEvent) return res.json(null);
-    res.json(JSON.parse(activeEvent.data));
+    const rows = await activeEventRows();
+    res.json(rows.length ? rows[0].data : null);
   } catch (error) {
     console.error("Error al obtener evento activo:", error);
     res.status(500).json({ error: "Error al obtener evento activo" });
@@ -1003,61 +1053,57 @@ function oneAtATime(handler) {
   };
 }
 
-// POST: Guardar/Actualizar el torneo activo
-// ?base=N indica sobre qué versión (_rev) se trabajó (0 = no había torneo). Si ya no es la
+// POST: Crear o actualizar un torneo en curso (según su id)
+// ?base=N indica sobre qué versión (_rev) se trabajó (0 = torneo nuevo). Si ya no es la
 // actual, responde 409 con la versión vigente para que el navegador combine los cambios.
 app.post('/api/events/active', ...staff, oneAtATime(async (req, res) => {
   const eventData = req.body;
-
-  if (!eventData || (typeof eventData === 'object' && Object.keys(eventData).length === 0)) {
-    try {
-      await prisma.event.deleteMany({});
-      return res.json(null);
-    } catch (error) {
-      console.error("Error al limpiar eventos:", error);
-      return res.status(500).json({ error: "Error al limpiar evento" });
-    }
+  if (!eventData || typeof eventData !== 'object' || !eventData.id || !eventData.title) {
+    return res.status(400).json({ error: "Torneo inválido" });
   }
 
   try {
-    const existing = await prisma.event.findFirst({
-      orderBy: { updatedAt: 'desc' }
-    });
-
-    const current = existing ? JSON.parse(existing.data) : null;
+    const existing = (await activeEventRows()).find(r => String(r.data.id) === String(eventData.id));
+    const current = existing ? existing.data : null;
     const currentRev = (current && current._rev) || 0;
     if (req.query.base !== undefined && (Number(req.query.base) !== currentRev || (current && !currentRev))) {
-      return res.status(409).json({ error: "Otro moderador modificó el torneo", current });
+      return res.status(409).json({ error: current ? "Otro moderador modificó el torneo" : "El torneo ya no está en curso", current });
     }
     eventData._rev = Math.max(Date.now(), currentRev + 1);
 
-    let saved;
-    if (existing) {
-      saved = await prisma.event.update({
-        where: { id: existing.id },
-        data: { data: JSON.stringify(eventData) }
-      });
-    } else {
-      saved = await prisma.event.create({
-        data: { data: JSON.stringify(eventData) }
-      });
-    }
-    res.json(JSON.parse(saved.data));
+    const data = JSON.stringify(eventData);
+    if (existing) await prisma.event.update({ where: { id: existing.rowId }, data: { data } });
+    else await prisma.event.create({ data: { data } });
+    res.json(eventData);
   } catch (error) {
     console.error("Error al guardar evento:", error);
     res.status(400).json({ error: "No se pudo guardar el evento" });
   }
 }));
 
-// DELETE: Eliminar permanentemente el torneo activo
-app.delete('/api/events/active', ...staff, oneAtATime(async (req, res) => {
+async function removeEvent(res, pick) {
   try {
-    await prisma.event.deleteMany({});
-    res.json({ message: "Evento activo eliminado correctamente" });
+    const rows = await activeEventRows();
+    const found = pick(rows);
+    if (found) await prisma.event.delete({ where: { id: found.rowId } });
+    res.json({ message: "Torneo eliminado correctamente" });
   } catch (error) {
     console.error("Error al eliminar evento activo:", error);
-    res.status(500).json({ error: "No se pudo eliminar el evento activo" });
+    res.status(500).json({ error: "No se pudo eliminar el torneo" });
   }
+}
+
+// DELETE: Eliminar un torneo en curso
+app.delete('/api/events/active/:id', ...staff, oneAtATime((req, res) =>
+  removeEvent(res, rows => rows.find(r => String(r.data.id) === req.params.id))));
+
+// DELETE sin id (páginas abiertas con la versión anterior): solo si no hay duda de cuál es
+app.delete('/api/events/active', ...staff, oneAtATime(async (req, res) => {
+  const rows = await activeEventRows().catch(() => null);
+  if (!rows || rows.length > 1) {
+    return res.status(409).json({ error: "Hay varios torneos en curso. Recarga la página e inténtalo de nuevo." });
+  }
+  return removeEvent(res, () => rows[0]);
 }));
 
 // Errores de JSON mal formado o demasiado grande
