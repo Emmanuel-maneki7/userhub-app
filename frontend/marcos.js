@@ -40,7 +40,7 @@ function framedAvatar(frameId, url, size, fallback = '') {
     if (!f) return fallback;
     const small = size < 40; // en tamaños chicos el marco va fijo: hay muchos en pantalla a la vez
     return `<span class="fr ${small ? 'fr-sm' : 'fx-' + f.fx}" data-frame="${f.id}" style="--s:${size}px" title="Marco ${escapeHtml(f.name)}">` +
-        `<span class="fr-ring"></span><img src="${escapeHtml(url)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="">` +
+        `${small ? '' : '<span class="fr-glow"></span>'}<span class="fr-ring"></span><img src="${escapeHtml(url)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="">` +
         `${small ? '' : '<span class="fr-fx"></span>'}</span>`;
 }
 

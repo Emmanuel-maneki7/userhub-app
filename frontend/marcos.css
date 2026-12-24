@@ -6,14 +6,18 @@
     position: relative; display: inline-block; flex-shrink: 0; vertical-align: middle;
     width: var(--s); height: var(--s); isolation: isolate;
 }
-.fr, .fr-ring, .fr::before, .fr > img, .fr-fx, .fr-fx::before, .fr-fx::after, .fr-none, .fr-none img { border-radius: 999px !important; }
-.fr-ring, .fr::before, .fr-fx { position: absolute; inset: 0; }
-.fr-ring { background: conic-gradient(var(--c1), var(--c2), var(--c3), var(--c2), var(--c1)); }
+.fr-ring, .fr-glow, .fr-fx { position: absolute; inset: 0; }
+/* El marco es cuadrado: el degradado gira dentro de un recorte fijo */
+.fr-ring, .fr-glow { overflow: hidden; }
+.fr-ring::before, .fr-glow::before {
+    content: ""; position: absolute; inset: -25%;
+    background: conic-gradient(var(--c1), var(--c2), var(--c3), var(--c2), var(--c1));
+}
+.fr-glow { inset: -4px; z-index: -1; filter: blur(calc(var(--s) * 0.08)); opacity: 0.8; }
 .fr > img {
     position: absolute; inset: var(--w); width: calc(100% - 2 * var(--w)) !important; height: calc(100% - 2 * var(--w)) !important;
-    object-fit: cover; background: #0c0506; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+    border-radius: 0 !important; object-fit: cover; background: #0c0506; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
 }
-.fr:not(.fr-sm)::before { content: ""; inset: -5px; z-index: -1; background: conic-gradient(var(--c1), var(--c2), var(--c3), var(--c1)); filter: blur(calc(var(--s) * 0.09)); opacity: 0.75; }
 .fr-fx { pointer-events: none; }
 .fr-none { display: block; width: 84px; height: 84px; padding: 6px; }
 .fr-none img { width: 100%; height: 100%; object-fit: cover; }
@@ -35,49 +39,56 @@
 [data-frame="sakura"]     { --c1: #ffb7d5; --c2: #fff3f8; --c3: #ff8fbc; }
 [data-frame="medianoche"] { --c1: #0a1445; --c2: #5b78ff; --c3: #050a26; }
 [data-frame="arcoiris"]   { --c1: #ff3b3b; --c2: #3bd1ff; --c3: #c03bff; }
-[data-frame="arcoiris"] .fr-ring, .fr[data-frame="arcoiris"]:not(.fr-sm)::before { background: conic-gradient(#ff3b3b, #ffb03b, #f6ff3b, #3bff7a, #3bd1ff, #6a5bff, #ff3bd4, #ff3b3b); }
+[data-frame="arcoiris"] .fr-ring::before, [data-frame="arcoiris"] .fr-glow::before { background: conic-gradient(#ff3b3b, #ffb03b, #f6ff3b, #3bff7a, #3bd1ff, #6a5bff, #ff3bd4, #ff3b3b); }
 
 /* --- Animaciones --- */
-.fx-spin .fr-ring, .fx-spin::before { animation: frSpin 3s linear infinite; }
+.fr:not(.fr-sm) .fr-ring::before, .fr:not(.fr-sm) .fr-glow::before { animation: frSpin var(--t, 3s) linear infinite; }
 
-.fx-pulse .fr-ring { animation: frSpin 7s linear infinite; }
-.fx-pulse::before { animation: frPulse 1.8s ease-in-out infinite alternate; }
+.fx-pulse { --t: 7s; }
+.fx-pulse .fr-glow { animation: frPulse 1.8s ease-in-out infinite alternate; }
 
-.fx-flicker .fr-ring { animation: frSpin 2.2s linear infinite; }
-.fx-flicker::before { animation: frFlicker 1.1s linear infinite; }
+.fx-flicker { --t: 2.2s; }
+.fx-flicker .fr-glow { animation: frFlicker 1.1s linear infinite; }
 
-.fx-smoke .fr-ring { animation: frSpin 6s linear infinite reverse; }
-.fx-smoke:not(.fr-sm)::before { inset: -9px; opacity: 1; background: conic-gradient(var(--c1), var(--c2), var(--c1), var(--c2), var(--c1)); animation: frSpin 5s linear infinite; }
+.fx-smoke { --t: 5s; }
+.fx-smoke .fr-glow { inset: -8px; opacity: 1; }
+.fx-smoke .fr-glow::before { background: conic-gradient(var(--c1), var(--c2), var(--c1), var(--c2), var(--c1)); }
 
-.fx-shine .fr-ring { background: conic-gradient(var(--c1), var(--c3), var(--c2), var(--c3), var(--c1), var(--c3), var(--c2), var(--c3), var(--c1)); animation: frSpin 5s linear infinite; }
-.fx-shine .fr-fx::before {
-    content: ""; position: absolute; inset: 0; animation: frSpin 2.6s linear infinite;
-    background: conic-gradient(transparent 0 78%, rgba(255, 255, 255, 0.95) 88%, transparent 96%);
-    -webkit-mask: radial-gradient(closest-side, transparent 85%, #000 87%); mask: radial-gradient(closest-side, transparent 85%, #000 87%);
+/* Metal: un destello blanco recorre el borde */
+.fx-shine { --t: 6s; }
+.fx-shine .fr-ring::after {
+    content: ""; position: absolute; inset: -25%; animation: frSpin 2.6s linear infinite;
+    background: conic-gradient(transparent 0 80%, #fff 90%, transparent 97%);
 }
 
-.fx-orbit .fr-ring { animation: frSpin 5s linear infinite; }
-.fx-orbit .fr-fx { inset: -4px; animation: frSpin 3.4s linear infinite; }
+/* Dos luces (o pétalos) recorren el borde del cuadrado */
+.fx-orbit { --t: 5s; }
 .fx-orbit .fr-fx::before, .fx-orbit .fr-fx::after {
-    content: ""; position: absolute; left: 50%; width: calc(var(--s) * 0.13); height: calc(var(--s) * 0.13); margin-left: calc(var(--s) * -0.065);
-    background: var(--c2); box-shadow: 0 0 10px 3px var(--c1);
+    --d: calc(var(--s) * 0.13);
+    content: ""; position: absolute; left: calc(var(--d) / -2 + var(--w) / 2); top: calc(var(--d) / -2 + var(--w) / 2); width: var(--d); height: var(--d);
+    border-radius: 999px !important; background: var(--c2); box-shadow: 0 0 10px 3px var(--c1); animation: frLap 4s linear infinite;
 }
-.fx-orbit .fr-fx::before { top: calc(var(--s) * -0.03); }
-.fx-orbit .fr-fx::after { bottom: calc(var(--s) * -0.03); }
-/* Sakura: pétalos en vez de estrellas */
-[data-frame="sakura"].fx-orbit .fr-fx::before, [data-frame="sakura"].fx-orbit .fr-fx::after { height: calc(var(--s) * 0.19); background: #ffd9e8; border-radius: 80% 0 80% 0 !important; box-shadow: 0 0 6px #ff8fbc; }
+.fx-orbit .fr-fx::after { animation-delay: -2s; }
+[data-frame="sakura"] .fr-fx::before, [data-frame="sakura"] .fr-fx::after { height: calc(var(--s) * 0.19); background: #ffd9e8; border-radius: 80% 0 80% 0 !important; box-shadow: 0 0 6px #ff8fbc; }
 
-.fx-twinkle .fr-ring { animation: frSpin 8s linear infinite; }
+.fx-twinkle { --t: 8s; }
 .fx-twinkle .fr-fx::before, .fx-twinkle .fr-fx::after {
     content: ""; position: absolute; inset: -6px;
     background:
-        radial-gradient(circle at 12% 28%, #fff 0 2px, transparent 3px), radial-gradient(circle at 82% 14%, #fff 0 2.5px, transparent 3.5px),
-        radial-gradient(circle at 94% 66%, #fff 0 2px, transparent 3px), radial-gradient(circle at 30% 94%, #fff 0 2.5px, transparent 3.5px);
+        radial-gradient(circle at 14% 6%, #fff 0 2px, transparent 3px), radial-gradient(circle at 95% 20%, #fff 0 2.5px, transparent 3.5px),
+        radial-gradient(circle at 70% 95%, #fff 0 2px, transparent 3px), radial-gradient(circle at 5% 72%, #fff 0 2.5px, transparent 3.5px);
     animation: frTwinkle 1.5s ease-in-out infinite alternate;
 }
-.fx-twinkle .fr-fx::after { transform: rotate(48deg); animation-delay: -0.75s; }
+.fx-twinkle .fr-fx::after { transform: scale(-1); animation-delay: -0.75s; }
 
 @keyframes frSpin { to { transform: rotate(360deg); } }
+@keyframes frLap {
+    0% { transform: translate(0, 0) rotate(0deg); }
+    25% { transform: translate(calc(var(--s) - var(--w)), 0) rotate(90deg); }
+    50% { transform: translate(calc(var(--s) - var(--w)), calc(var(--s) - var(--w))) rotate(180deg); }
+    75% { transform: translate(0, calc(var(--s) - var(--w))) rotate(270deg); }
+    100% { transform: translate(0, 0) rotate(360deg); }
+}
 @keyframes frPulse { from { transform: scale(0.94); opacity: 0.35; } to { transform: scale(1.1); opacity: 1; } }
 @keyframes frFlicker {
     0%, 100% { transform: scale(1); opacity: 0.75; } 20% { transform: scale(1.09); opacity: 1; } 35% { transform: scale(0.98); opacity: 0.55; }
@@ -124,3 +135,6 @@
 .points-list .plus { color: #6ee7b7; }
 .points-list .minus { color: #fca5a5; }
 @media (max-width: 767px) { .points-form, #points-lists { grid-template-columns: 1fr; } }
+
+/* Fotos sin marco: también cuadradas, para que todas se vean parejas */
+.podium-avatar, .podium-avatar img, .hof-avatar, .hof-avatar img, .nav-user img, .rk-av, img.rounded-full, .rounded-full:has(> img) { border-radius: 0 !important; }
