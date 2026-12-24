@@ -50,6 +50,7 @@ model PointLog {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   amount    Int
   reason    String   @default("")
+  givenBy   String   @default("") // quién los entregó o quitó (vacío en las compras)
   createdAt DateTime @default(now())
 }
 

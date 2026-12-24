@@ -1145,10 +1145,6 @@ function requireAccount(req, res, next) {
   if (req.auth.id > 0) return next();
   res.status(400).json({ error: 'La cuenta Admin no usa marcos' });
 }
-function requireMainAdmin(req, res, next) {
-  if (req.auth.id === 0 && req.auth.role === 'ADMIN') return next();
-  res.status(403).json({ error: 'Solo la cuenta Admin puede repartir 7AU Points' });
-}
 const shopRoute = (handler) => async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
@@ -1206,15 +1202,16 @@ app.put('/api/shop/frame', authenticate, requireAccount, shopRoute(async (req, r
   res.json(await shopState(userId));
 }));
 
-// GET: Saldos y últimos movimientos (solo Admin)
-app.get('/api/shop/points', authenticate, requireMainAdmin, shopRoute(async (req, res) => {
+// GET: Saldos y últimos movimientos (admin y moderadores)
+app.get('/api/shop/points', ...staff, shopRoute(async (req, res) => {
   const wallets = await prisma.$queryRaw`SELECT "userId", "points" FROM "Wallet" WHERE "points" > 0 ORDER BY "points" DESC, "userId"`;
-  const log = await prisma.$queryRaw`SELECT "userId", "amount", "reason", "createdAt" FROM "PointLog" ORDER BY "id" DESC LIMIT 60`;
+  const log = await prisma.$queryRaw`SELECT "userId", "amount", "reason", "givenBy", "createdAt" FROM "PointLog" ORDER BY "id" DESC LIMIT 60`;
   res.json({ wallets, log });
 }));
 
-// POST: Dar (o quitar, con número negativo) 7AU Points a una cuenta (solo Admin)
-app.post('/api/shop/points', authenticate, requireMainAdmin, shopRoute(async (req, res) => {
+// POST: Dar (o quitar, con número negativo) 7AU Points a una cuenta (admin y moderadores).
+// Queda registrado quién hizo cada entrega.
+app.post('/api/shop/points', ...staff, shopRoute(async (req, res) => {
   const userId = Number(req.body?.userId);
   const amount = Number(req.body?.amount);
   const reason = cleanText(req.body?.reason, 80) || '';
@@ -1232,7 +1229,7 @@ app.post('/api/shop/points', authenticate, requireMainAdmin, shopRoute(async (re
       WHERE "userId" = ${userId}::int AND "points" + ${amount}::int BETWEEN 0 AND 10000000
       RETURNING "userId", "points"
     ), entry AS (
-      INSERT INTO "PointLog" ("userId", "amount", "reason") SELECT "userId", ${amount}::int, ${reason}::text FROM w
+      INSERT INTO "PointLog" ("userId", "amount", "reason", "givenBy") SELECT "userId", ${amount}::int, ${reason}::text, ${req.auth.nickname}::text FROM w
     )
     SELECT "points" FROM w`;
   if (rows.length === 0) {
@@ -1319,6 +1316,7 @@ async function ensureDatabase() {
       "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
       CONSTRAINT "PointLog_pkey" PRIMARY KEY ("id"),
       CONSTRAINT "PointLog_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE)`,
+    `ALTER TABLE "PointLog" ADD COLUMN IF NOT EXISTS "givenBy" TEXT NOT NULL DEFAULT ''`,
     // Limpieza: la versión anterior guardaba el en vivo como "familias" falsas
     `DELETE FROM "Clan" WHERE left("name", 8) = '__LIVE__'`,
     `DO $$ BEGIN

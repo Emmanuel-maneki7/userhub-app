@@ -45,7 +45,6 @@ function framedAvatar(frameId, url, size, fallback = '') {
 }
 
 const hasShopAccount = () => !!(state.currentUser && Number(state.currentUser.id) > 0);
-const isMainAdmin = () => !!(state.currentUser && Number(state.currentUser.id) === 0 && currentRoleKey() === 'ADMIN');
 const fmt7au = (n) => Number(n || 0).toLocaleString('es-PE');
 
 async function shopRequest(path, method = 'GET', body) {
@@ -116,7 +115,7 @@ function renderFrameShop() {
             <div class="shop-wallet">
                 <div>
                     <h3>7AU Points</h3>
-                    <p class="shop-note">Los entrega el administrador. Cada marco cuesta ${fmt7au(shop.price)}.</p>
+                    <p class="shop-note">Los entregan el administrador y los moderadores. Cada marco cuesta ${fmt7au(shop.price)}.</p>
                 </div>
                 <span class="shop-points">${fmt7au(shop.points)}</span>
             </div>
@@ -196,13 +195,13 @@ function equipFrame(id) {
 }
 
 // ---------------------------------------------------------------------
-//  PANEL ADMIN: repartir 7AU Points (solo la cuenta Admin principal)
+//  PANEL ADMIN: repartir 7AU Points (admin y moderadores)
 // ---------------------------------------------------------------------
 async function renderPointsAdmin() {
     const box = document.getElementById('points-admin');
     if (!box) return;
-    box.classList.toggle('hidden', !isMainAdmin());
-    if (!isMainAdmin()) return;
+    box.classList.toggle('hidden', !isPrivilegedUser());
+    if (!isPrivilegedUser()) return;
 
     const select = document.getElementById('points-user');
     const current = select.value;
@@ -225,7 +224,7 @@ async function renderPointsAdmin() {
                 <h4>Últimos movimientos</h4>
                 ${log.length ? `<ul class="points-list">${log.map(l => `
                     <li>
-                        <span>${escapeHtml(name(l.userId))}<small>${escapeHtml(l.reason || (l.amount > 0 ? 'Entrega' : 'Descuento'))}, ${new Date(l.createdAt).toLocaleDateString('es-PE')}</small></span>
+                        <span>${escapeHtml(name(l.userId))}<small>${escapeHtml(l.reason || (l.amount > 0 ? 'Entrega' : 'Descuento'))}${l.givenBy ? `, por ${escapeHtml(l.givenBy)}` : ''}, ${new Date(l.createdAt).toLocaleDateString('es-PE')}</small></span>
                         <b class="${l.amount > 0 ? 'plus' : 'minus'}">${l.amount > 0 ? '+' : '−'}${fmt7au(Math.abs(l.amount))}</b>
                     </li>`).join('')}</ul>` : '<p class="shop-note">Sin movimientos.</p>'}
             </div>`;
