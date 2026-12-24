@@ -5686,11 +5686,20 @@ async function downloadProfileCard() {
         const canvas = await html2canvas(el, {
             backgroundColor: '#1c0a11', scale: 2, useCORS: true,
             // El generador no sabe dibujar degradados circulares: el marco sale con uno simple
-            onclone: (doc) => doc.querySelectorAll('#profile-collectible .fr-ring').forEach(r => {
-                const css = getComputedStyle(document.querySelector('#profile-collectible .fr'));
-                r.style.animation = 'none';
-                r.style.background = `linear-gradient(135deg, ${css.getPropertyValue('--c1')}, ${css.getPropertyValue('--c2')}, ${css.getPropertyValue('--c3')})`;
-            })
+            onclone: (doc) => {
+                // Tampoco dibuja texto con degradado (salía un bloque de color): va en un tono fijo
+                doc.querySelectorAll('#profile-collectible *').forEach(el => {
+                    if (doc.defaultView.getComputedStyle(el).webkitBackgroundClip !== 'text') return;
+                    el.style.setProperty('background', 'none', 'important');
+                    el.style.setProperty('color', '#ff8a3c', 'important');
+                    el.style.setProperty('-webkit-text-fill-color', '#ff8a3c', 'important');
+                });
+                doc.querySelectorAll('#profile-collectible .fr-ring').forEach(r => {
+                    const css = getComputedStyle(document.querySelector('#profile-collectible .fr'));
+                    r.style.animation = 'none';
+                    r.style.background = `linear-gradient(135deg, ${css.getPropertyValue('--c1')}, ${css.getPropertyValue('--c2')}, ${css.getPropertyValue('--c3')})`;
+                });
+            }
         });
         canvas.toBlob(blob => {
             if (!blob) { showToast('No se pudo generar la imagen.', 'error'); return; }
