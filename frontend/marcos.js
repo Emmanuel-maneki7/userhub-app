@@ -19,7 +19,8 @@ const FRAMES = [
     { id: 'atardecer', name: 'Atardecer', fx: 'spin' },
     { id: 'sangre', name: 'Sangre', fx: 'smoke' },
     { id: 'toxico', name: 'Tóxico', fx: 'flicker' },
-    { id: 'sakura', name: 'Sakura', fx: 'orbit' },
+    { id: 'sakura', name: 'Sakura', fx: 'bloom' },
+    { id: 'cerezo-hielo', name: 'Cerezo de hielo', fx: 'bloom' },
     { id: 'medianoche', name: 'Medianoche', fx: 'twinkle' }
 ];
 const frameById = (id) => FRAMES.find(f => f.id === id);
@@ -39,9 +40,9 @@ function framedAvatar(frameId, url, size, fallback = '') {
     const f = frameById(frameId);
     if (!f) return fallback;
     const small = size < 40; // en tamaños chicos el marco va fijo: hay muchos en pantalla a la vez
-    return `<span class="fr ${small ? 'fr-sm' : 'fx-' + f.fx}" data-frame="${f.id}" style="--s:${size}px" title="Marco ${escapeHtml(f.name)}">` +
+    return `<span class="fr ${small ? 'fr-sm' : 'fx-' + f.fx}${f.fx === 'bloom' ? ' fr-bloom' : ''}" data-frame="${f.id}" style="--s:${size}px" title="Marco ${escapeHtml(f.name)}">` +
         `${small ? '' : '<span class="fr-glow"></span>'}<span class="fr-ring"></span><img src="${escapeHtml(url)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="">` +
-        `${small ? '' : '<span class="fr-fx"></span>'}</span>`;
+        `${f.fx === 'bloom' ? '<span class="fr-deco"></span>' : ''}${small ? '' : '<span class="fr-fx"></span>'}</span>`;
 }
 
 const hasShopAccount = () => !!(state.currentUser && Number(state.currentUser.id) > 0);

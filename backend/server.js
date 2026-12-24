@@ -1115,7 +1115,8 @@ app.delete('/api/events/active', ...staff, oneAtATime(async (req, res) => {
 const FRAME_PRICE = 100;
 const FRAME_IDS = new Set([
   'sombra', 'rosa', 'azul', 'morado', 'fuego', 'oro', 'esmeralda', 'hielo',
-  'arcoiris', 'plata', 'aurora', 'atardecer', 'sangre', 'toxico', 'sakura', 'medianoche'
+  'arcoiris', 'plata', 'aurora', 'atardecer', 'sangre', 'toxico', 'sakura', 'medianoche',
+  'cerezo-hielo'
 ]);
 
 // Marco que lleva puesto cada cuenta. Si algo falla, la lista de jugadores sigue funcionando.

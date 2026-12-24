@@ -37,6 +37,7 @@
 [data-frame="sangre"]     { --c1: #2a0004; --c2: #e01226; --c3: #6b000d; }
 [data-frame="toxico"]     { --c1: #a6ff00; --c2: #f1ff9c; --c3: #3f9400; }
 [data-frame="sakura"]     { --c1: #ffb7d5; --c2: #fff3f8; --c3: #ff8fbc; }
+[data-frame="cerezo-hielo"] { --c1: #9fe8ff; --c2: #ffffff; --c3: #46b6e8; }
 [data-frame="medianoche"] { --c1: #0a1445; --c2: #5b78ff; --c3: #050a26; }
 [data-frame="arcoiris"]   { --c1: #ff3b3b; --c2: #3bd1ff; --c3: #c03bff; }
 [data-frame="arcoiris"] .fr-ring::before, [data-frame="arcoiris"] .fr-glow::before { background: conic-gradient(#ff3b3b, #ffb03b, #f6ff3b, #3bff7a, #3bd1ff, #6a5bff, #ff3bd4, #ff3b3b); }
@@ -69,7 +70,30 @@
     border-radius: 999px !important; background: var(--c2); box-shadow: 0 0 10px 3px var(--c1); animation: frLap 4s linear infinite;
 }
 .fx-orbit .fr-fx::after { animation-delay: -2s; }
-[data-frame="sakura"] .fr-fx::before, [data-frame="sakura"] .fr-fx::after { height: calc(var(--s) * 0.19); background: #ffd9e8; border-radius: 80% 0 80% 0 !important; box-shadow: 0 0 6px #ff8fbc; }
+
+/* Florales (Sakura y Cerezo de hielo): ramas dibujadas en marcos/*.svg que se mecen,
+   y pétalos o copos que caen. En fotos chicas se usa la versión "-mini". */
+[data-frame="sakura"] { --deco: url(marcos/sakura.svg); --mini: url(marcos/sakura-mini.svg); --drop: url(marcos/petalo.svg); --neon: #ff4fa3; }
+[data-frame="cerezo-hielo"] { --deco: url(marcos/cerezo-hielo.svg); --mini: url(marcos/cerezo-hielo-mini.svg); --drop: url(marcos/copo.svg); --neon: #36a8f0; }
+.fr-deco {
+    position: absolute; inset: -25%; pointer-events: none; background: var(--deco) center / 100% 100% no-repeat;
+    filter: drop-shadow(0 0 1px var(--neon)) drop-shadow(0 0 calc(var(--s) * 0.025) var(--neon));
+}
+.fr-sm .fr-deco { inset: -20%; background-image: var(--mini); filter: none; }
+.fx-bloom { --t: 6s; }
+.fx-bloom .fr-glow { animation: frPulse 2.2s ease-in-out infinite alternate; }
+.fx-bloom .fr-deco { animation: frSway 4s ease-in-out infinite alternate; }
+.fx-bloom .fr-fx { inset: -20% -24%; }
+.fx-bloom .fr-fx::before, .fx-bloom .fr-fx::after {
+    --d: calc(var(--s) * 0.1);
+    content: ""; position: absolute; inset: 0; background-repeat: no-repeat; background-size: var(--d) var(--d);
+    background-image: var(--drop), var(--drop), var(--drop); background-position: 1% 10%, 98% 34%, 62% 2%;
+    opacity: 0; animation: frFall 4.4s linear infinite;
+}
+.fx-bloom .fr-fx::after { background-position: 100% 6%, 4% 44%, 30% 0; animation-delay: -2.2s; }
+.collectible-avatar.has-frame:has(.fr-bloom) { padding: 26px 0; }
+.podium-avatar.has-frame:has(.fr-bloom), .hof-avatar.has-frame:has(.fr-bloom) { margin: 20px auto 24px; }
+.shop-item .fr-bloom { margin: 4px 0; }
 
 .fx-twinkle { --t: 8s; }
 .fx-twinkle .fr-fx::before, .fx-twinkle .fr-fx::after {
@@ -88,6 +112,11 @@
     50% { transform: translate(calc(var(--s) - var(--w)), calc(var(--s) - var(--w))) rotate(180deg); }
     75% { transform: translate(0, calc(var(--s) - var(--w))) rotate(270deg); }
     100% { transform: translate(0, 0) rotate(360deg); }
+}
+@keyframes frSway { from { transform: rotate(-1.2deg); } to { transform: rotate(1.2deg) scale(1.015); } }
+@keyframes frFall {
+    0% { transform: translate(0, 0); opacity: 0; } 15% { opacity: 1; } 70% { opacity: 1; }
+    100% { transform: translate(calc(var(--s) * -0.08), calc(var(--s) * 0.75)); opacity: 0; }
 }
 @keyframes frPulse { from { transform: scale(0.94); opacity: 0.35; } to { transform: scale(1.1); opacity: 1; } }
 @keyframes frFlicker {
