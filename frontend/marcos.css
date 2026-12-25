@@ -179,8 +179,7 @@ img.rounded-full, .rounded-full:has(> img), .rounded-xl:has(> img[class*="object
 .collectible.has-cover .collectible-top { margin-bottom: 3.6rem; }
 .collectible.has-cover .collectible-brand { color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9); }
 
-#user-hover-card { overflow: hidden; }
-#user-hover-card > :not(.cover) { position: relative; }
+#user-hover-card > :not(.cover, .cd) { position: relative; }
 #user-hover-card .with-cover { padding-top: 76px; align-items: flex-end; }
 #user-hover-card .with-cover h4, #user-hover-card .with-cover p { text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9); }
 
@@ -189,3 +188,115 @@ img.rounded-full, .rounded-full:has(> img), .rounded-xl:has(> img[class*="object
 .cover-edit .cover-fade { display: none; }
 .cover-note { margin-top: 0.45rem; font-size: 0.85rem; color: var(--muted); }
 .cover-note.bad { color: #fca5a5; }
+
+/* ==========================================================================
+   DECORACIÓN DE TARJETA: a juego con el marco que lleva el jugador (cardDeco en marcos.js)
+   ========================================================================== */
+.cd { --r: 5px; --k: 120px; position: absolute !important; inset: -5px; z-index: 3; pointer-events: none; }
+.cd > span { position: absolute; }
+.cd-hover { --r: 3px; --k: 78px; inset: -3px; }
+.collectible.has-deco { overflow: visible; margin-bottom: 2.4rem; border-color: transparent !important; padding-top: 2.2rem; }
+.collectible.has-deco::before { display: none; }
+.collectible.has-deco .collectible-top { padding: 0 1.1rem; }
+main { overflow-x: clip; } /* las esquinas sobresalen un poco: que no ensanchen la página en celular */
+
+/* Borde: el degradado gira detrás de un recorte con forma de marco */
+.cd-ring {
+    inset: 0; overflow: hidden; padding: var(--r);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.cd-ring::before, .cd-ring::after { content: ""; position: absolute; left: 50%; top: 50%; width: 900px; height: 900px; margin: -450px; }
+.cd-ring::before { background: conic-gradient(var(--c1), var(--c2), var(--c3), var(--c2), var(--c1), var(--c2), var(--c3), var(--c2), var(--c1)); animation: frSpin 9s linear infinite; }
+.cd[data-frame="arcoiris"] .cd-ring::before { background: conic-gradient(#ff3b3b, #ffb03b, #f6ff3b, #3bff7a, #3bd1ff, #6a5bff, #ff3bd4, #ff3b3b); }
+.cd-glow { inset: 0; box-shadow: 0 0 24px 2px var(--c1), 0 0 7px var(--c2), inset 0 0 16px -2px var(--c1); animation: cdBreath 2.4s ease-in-out infinite alternate; }
+.cd-hover .cd-glow { box-shadow: 0 0 14px 1px var(--c1), inset 0 0 9px -2px var(--c1); }
+
+/* Esquinas: el mismo dibujo volteado hacia cada lado */
+.cd-c { width: var(--k); height: var(--k); }
+.cd-c1 { left: 0; top: 0; transform: translate(-13%, -13%); }
+.cd-c2 { right: 0; top: 0; transform: translate(13%, -13%) scaleX(-1); }
+.cd-c3 { right: 0; bottom: 0; transform: translate(13%, 13%) scale(-1); }
+.cd-c4 { left: 0; bottom: 0; transform: translate(-13%, 13%) scaleY(-1); }
+.cd-art { display: block; width: 100%; height: 100%; transform-origin: 14% 14%; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8)) drop-shadow(0 0 5px var(--c1)); }
+.cd-art svg { display: block; width: 100%; height: 100%; }
+.cd .s1 { stop-color: var(--c1); } .cd .s2 { stop-color: var(--c2); } .cd .s3 { stop-color: var(--c3); }
+
+/* Florales: ramas grandes en dos esquinas y chicas en las otras dos */
+.cd-bloom { --k: 205px; }
+.cd-bloom.cd-hover { --k: 128px; }
+.cd[data-frame="sakura"] { --ea: url(marcos/sakura-esquina-a.svg); --eb: url(marcos/sakura-esquina-b.svg); }
+.cd[data-frame="cerezo-hielo"] { --ea: url(marcos/cerezo-hielo-esquina-a.svg); --eb: url(marcos/cerezo-hielo-esquina-b.svg); }
+.cd-bloom .cd-art { background: var(--ea) center / 100% 100% no-repeat; filter: drop-shadow(0 0 1px var(--neon)) drop-shadow(0 0 4px var(--neon)); animation: cdSway 4.5s ease-in-out infinite alternate; }
+.cd-bloom .cd-c2 .cd-art, .cd-bloom .cd-c4 .cd-art { background-image: var(--eb); animation-delay: -2s; }
+
+/* Efecto propio de cada marco */
+.cd-fx { inset: 0; }
+.cd-fx::before, .cd-fx::after { content: ""; position: absolute; }
+
+/* Pétalos o copos que caen por los costados */
+.cd-bloom .cd-fx { overflow: hidden; inset: 0 -10px; }
+.cd-bloom .cd-fx::before, .cd-bloom .cd-fx::after {
+    inset: -100% 0 0; background-image: var(--drop), var(--drop), var(--drop), var(--drop), var(--drop); background-size: 13px, 10px, 14px, 9px, 12px;
+    background-repeat: no-repeat; background-position: 5% 8%, 93% 16%, 97% 36%, 2% 32%, 90% 47%; animation: cdFall 11s linear infinite;
+}
+.cd-bloom .cd-fx::after { background-position: 94% 4%, 6% 20%, 10% 42%, 96% 27%, 3% 49%; animation-delay: -5.5s; }
+
+/* Destello que recorre el borde */
+.cd-shine .cd-ring::after, .cd-spin .cd-ring::after { background: conic-gradient(transparent 0 86%, #fff 95%, transparent 98%); animation: frSpin 3.4s linear infinite; }
+.cd-shine .cd-art { animation: cdGleam 3.4s ease-in-out infinite; }
+
+/* Luces que recorren todo el contorno */
+.cd-orbit .cd-fx::before, .cd-orbit .cd-fx::after {
+    width: 12px; height: 12px; border-radius: 50% !important; background: #fff; box-shadow: 0 0 14px 6px var(--c1), 0 0 5px 2px var(--c2);
+    offset-path: inset(2px); offset-rotate: 0deg; animation: cdTravel 7s linear infinite;
+}
+.cd-orbit .cd-fx::after { animation-delay: -3.5s; }
+@supports not (offset-path: inset(2px)) { .cd-orbit .cd-fx { display: none; } }
+
+/* Llamas sobre el borde de arriba y brasas que suben por los costados */
+.cd-flicker .cd-fx::before {
+    left: 8%; right: 8%; bottom: 100%; height: 26px; transform-origin: bottom; opacity: 0.95;
+    background: linear-gradient(to top, var(--c2), var(--c1) 55%, transparent);
+    -webkit-mask: url(marcos/llama.svg) 0 100% / 96px 100% repeat-x; mask: url(marcos/llama.svg) 0 100% / 96px 100% repeat-x;
+    animation: cdFlame 0.9s ease-in-out infinite alternate, cdFlow 5s linear infinite;
+}
+.cd-flicker .cd-fx::after, .cd-spin .cd-fx::after, .cd-spin .cd-fx::before {
+    inset: 45% -8px 0; opacity: 0; animation: cdRise 3s linear infinite;
+    background:
+        radial-gradient(circle at 1.5% 90%, var(--c2) 0 2px, transparent 3px), radial-gradient(circle at 98.5% 70%, var(--c2) 0 2.5px, transparent 3.5px),
+        radial-gradient(circle at 3% 45%, var(--c1) 0 2px, transparent 3px), radial-gradient(circle at 97% 25%, var(--c1) 0 2px, transparent 3px),
+        radial-gradient(circle at 5% 12%, var(--c2) 0 1.5px, transparent 2.5px);
+}
+.cd-spin .cd-fx::before { transform: scaleX(-1); inset: 20% -8px 25%; animation-delay: -1.5s; }
+
+/* Humo que se desliza por los cuatro lados */
+.cd-smoke .cd-fx::before, .cd-smoke .cd-fx::after {
+    inset: -22px; filter: blur(7px); animation: cdSmoke 6s ease-in-out infinite alternate;
+    background:
+        radial-gradient(70px 18px at 25% 14px, var(--c2), transparent 70%), radial-gradient(90px 16px at 75% calc(100% - 14px), var(--c2), transparent 70%),
+        radial-gradient(18px 80px at 14px 65%, var(--c2), transparent 70%), radial-gradient(18px 90px at calc(100% - 14px) 35%, var(--c2), transparent 70%);
+}
+.cd-smoke .cd-fx::after { transform: scale(-1, 1); animation-delay: -3s; animation-direction: alternate-reverse; }
+
+/* Onda de luz que sale de la tarjeta */
+.cd-pulse .cd-fx::before, .cd-pulse .cd-fx::after { inset: 0; border: 2px solid var(--c2); animation: cdRipple 2.8s ease-out infinite; }
+.cd-pulse .cd-fx::after { border-color: var(--c3); animation-delay: -1.4s; }
+
+/* Estrellas que titilan sobre el contorno */
+.cd-twinkle .cd-fx::before, .cd-twinkle .cd-fx::after {
+    inset: -11px; background: url(marcos/estrella.svg) no-repeat 46% 0 / 20px, url(marcos/estrella.svg) no-repeat 100% 38% / 24px, url(marcos/estrella.svg) no-repeat 0 57% / 18px, url(marcos/estrella.svg) no-repeat 63% 100% / 22px;
+    animation: frTwinkle 1.3s ease-in-out infinite alternate;
+}
+.cd-twinkle .cd-fx::after { transform: scale(-1); animation-delay: -1.3s; }
+
+@keyframes cdBreath { from { opacity: 0.5; } to { opacity: 1; } }
+@keyframes cdSway { from { transform: rotate(-1.4deg); } to { transform: rotate(1.4deg); } }
+@keyframes cdGleam { 0%, 60%, 100% { opacity: 0.88; } 80% { opacity: 1; transform: scale(1.03); } }
+@keyframes cdFall { from { transform: translateY(0); } to { transform: translate(-6px, 50%); } }
+@keyframes cdTravel { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+@keyframes cdFlame { from { transform: scaleY(0.72); } to { transform: scaleY(1.12); } }
+@keyframes cdFlow { to { -webkit-mask-position: 96px 100%; mask-position: 96px 100%; } }
+@keyframes cdRise { 0% { translate: 0 0; opacity: 0; } 20% { opacity: 1; } 75% { opacity: 0.8; } 100% { translate: 0 -70px; opacity: 0; } }
+@keyframes cdSmoke { from { translate: -14px 6px; opacity: 0.35; } to { translate: 14px -8px; opacity: 0.95; } }
+@keyframes cdRipple { from { transform: scale(1); opacity: 0.9; } to { transform: scale(1.045, 1.035); opacity: 0; } }

@@ -5634,8 +5634,9 @@ function renderProfileCard() {
 
     container.innerHTML = `
         <div class="max-w-md mx-auto">
-            <div id="profile-collectible" class="collectible tilt ${me && me.cover ? 'has-cover' : ''}" style="--tier-color:${escapeHtml(frameColor)}">
+            <div id="profile-collectible" class="collectible tilt ${me && me.cover ? 'has-cover' : ''} ${me && frameById(me.frame) ? 'has-deco' : ''}" style="--tier-color:${escapeHtml(frameColor)}">
                 ${coverHTML(me && me.cover, 'cover-card')}
+                ${cardDeco(me && me.frame)}
                 <div class="collectible-top">
                     <span class="collectible-brand">AWC LATAM</span>
                     ${best && best.tier ? `<span id="card-tier-badge" class="collectible-tier" style="background:${escapeHtml(frameColor)}">${escapeHtml(best.tier.name)}</span>` : ''}
@@ -5740,10 +5741,14 @@ async function downloadProfileCard() {
     el.style.transform = 'none';
     try {
         showToast('Generando tu carta…', 'info');
+        // Con decoración, la foto incluye un margen para que no se corten las esquinas
+        const m = el.classList.contains('has-deco') ? 26 : 0;
         const canvas = await html2canvas(el, {
             backgroundColor: '#1c0a11', scale: 2, useCORS: true,
+            x: -m, y: -m, width: el.offsetWidth + m * 2, height: el.offsetHeight + m * 2,
             // El generador no sabe dibujar degradados circulares: el marco sale con uno simple
             onclone: (doc) => {
+                freezeCardDeco(doc);
                 // Tampoco dibuja texto con degradado (salía un bloque de color): va en un tono fijo
                 doc.querySelectorAll('#profile-collectible *').forEach(el => {
                     if (doc.defaultView.getComputedStyle(el).webkitBackgroundClip !== 'text') return;
@@ -6761,6 +6766,7 @@ function showUserCard(event, username) {
 
     card.innerHTML = `
         ${coverHTML(user.cover, 'cover-hover')}
+        ${cardDeco(user.frame, 'cd-hover')}
         <div class="relative flex items-center space-x-3 mb-3 ${user.cover ? 'with-cover' : ''}">
             ${framedAvatar(user.frame, avatarUrl, 54, `<div class="w-12 h-12 rounded-xl overflow-hidden bg-wine-900 border border-wine-700/60 flex-shrink-0">
                 <img src="${escapeHtml(avatarUrl)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" class="w-full h-full object-cover">

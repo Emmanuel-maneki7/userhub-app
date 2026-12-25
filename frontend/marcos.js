@@ -45,6 +45,53 @@ function framedAvatar(frameId, url, size, fallback = '') {
         `${f.fx === 'bloom' ? '<span class="fr-deco"></span>' : ''}${small ? '' : '<span class="fr-fx"></span>'}</span>`;
 }
 
+// Decoración de toda la tarjeta, a juego con el marco que lleva el jugador:
+// borde animado, cuatro esquinas y el efecto propio de cada marco (marcos.css, "DECORACIÓN DE TARJETA").
+// Las esquinas se dibujan en un lienzo de 120; la esquina de la tarjeta queda en (17,17).
+const CARD_CORNERS = {
+    voluta: '<g fill="none" stroke-linecap="round"><path stroke-width="5" d="M13 112C6 74 12 40 17 17C40 12 74 6 112 13"/>' +
+        '<path stroke-width="3.4" d="M15 70C38 72 52 56 43 43C37 35 25 40 29 48M70 15C72 38 56 52 43 43"/>' +
+        '<path stroke-width="2.6" d="M13 96C27 98 35 88 30 80M96 13C98 27 88 35 80 30"/></g>' +
+        '<path d="M17 2L32 17L17 32L2 17Z"/><circle cx="48" cy="48" r="3.6"/><circle cx="13" cy="113" r="3.4"/><circle cx="113" cy="13" r="3.4"/>',
+    punta: '<path d="M8 118L15 78L3 88L12 52L1 56L10 26L0 0L26 10L56 1L52 12L88 3L78 15L118 8L72 26L77 36L50 27L56 52L36 36L52 56L27 50L36 77L26 72Z"/>',
+    cristal: '<path d="M17 17L4 60L13 108L25 62Z"/><path d="M17 17L60 4L108 13L62 25Z"/><path d="M17 17L30 46L58 58L46 30Z"/><path d="M17 17L24 60L40 84L36 52Z"/><path d="M17 17L60 24L84 40L52 36Z"/><path d="M22 22L2 2L10 24Z"/><path d="M22 22L2 2L24 10Z"/>'
+};
+const CARD_STYLE = {
+    sombra: 'punta', azul: 'punta', fuego: 'punta', sangre: 'punta', toxico: 'punta', hielo: 'cristal', medianoche: 'cristal'
+};
+let cardDecoN = 0;
+
+function cardDeco(frameId, cls = '') {
+    const f = frameById(frameId);
+    if (!f) return '';
+    const gid = `cdg${++cardDecoN}`;
+    const art = f.fx === 'bloom' ? '<i class="cd-art"></i>' :
+        `<i class="cd-art"><svg width="120" height="120" viewBox="0 0 120 120"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1">` +
+        `<stop offset="0" class="s2"/><stop offset=".35" class="s1"/><stop offset=".6" class="s2"/><stop offset="1" class="s3"/></linearGradient></defs>` +
+        `<g fill="url(#${gid})" stroke="url(#${gid})" stroke-width=".8" stroke-linejoin="round">${CARD_CORNERS[CARD_STYLE[f.id] || 'voluta']}</g></svg></i>`;
+    return `<div class="cd cd-${f.fx} ${cls}" data-frame="${f.id}" aria-hidden="true"><span class="cd-glow"></span><span class="cd-ring"></span><span class="cd-fx"></span>` +
+        `${[1, 2, 3, 4].map(n => `<span class="cd-c cd-c${n}">${art}</span>`).join('')}</div>`;
+}
+
+// Al descargar la carta: el generador de imágenes no dibuja degradados circulares ni colores
+// heredados dentro de un SVG, así que en la copia se reemplazan por equivalentes fijos.
+function freezeCardDeco(doc) {
+    const live = document.querySelector('#profile-collectible > .cd');
+    const deco = doc.querySelector('#profile-collectible > .cd');
+    if (!live || !deco) return;
+    const css = getComputedStyle(live);
+    const c = n => css.getPropertyValue(`--c${n}`).trim();
+    deco.querySelectorAll('.cd-glow, .cd-fx').forEach(el => el.remove());
+    deco.querySelectorAll('.cd-art').forEach(el => { el.style.animation = 'none'; });
+    [1, 2, 3].forEach(n => deco.querySelectorAll(`.s${n}`).forEach(s => s.setAttribute('stop-color', c(n))));
+    deco.querySelector('.cd-ring').remove();
+    ['left:0;right:0;top:0;height:5px', 'left:0;right:0;bottom:0;height:5px', 'left:0;top:0;bottom:0;width:5px', 'right:0;top:0;bottom:0;width:5px'].forEach((pos, i) => {
+        const bar = doc.createElement('span');
+        bar.style.cssText = `position:absolute;${pos};background:linear-gradient(${i < 2 ? 90 : 180}deg, ${c(1)}, ${c(2)}, ${c(3)}, ${c(2)}, ${c(1)})`;
+        deco.prepend(bar);
+    });
+}
+
 const hasShopAccount = () => !!(state.currentUser && Number(state.currentUser.id) > 0);
 const fmt7au = (n) => Number(n || 0).toLocaleString('es-PE');
 
