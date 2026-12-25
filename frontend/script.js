@@ -5458,6 +5458,54 @@ function getSelectedModes() {
     return selected.length > 0 ? selected : ['NORMAL'];
 }
 
+// ---------------------------------------------------------------------
+//  PORTADA DEL PERFIL: enlace a una imagen o GIF
+// ---------------------------------------------------------------------
+// Convierte enlaces de página de Giphy e Imgur en el enlace directo de la imagen
+function normalizeCoverUrl(value) {
+    const url = String(value || '').trim();
+    const giphy = url.match(/^https?:\/\/(?:www\.)?giphy\.com\/(?:gifs|stickers|embed)\/(?:[^/?#]*-)?([A-Za-z0-9]+)(?:[/?#]|$)/i);
+    if (giphy) return `https://media.giphy.com/media/${giphy[1]}/giphy.gif`;
+    const imgur = url.match(/^https?:\/\/(?:www\.|m\.)?imgur\.com\/([A-Za-z0-9]{5,8})(?:[?#]|$)/i);
+    if (imgur) return `https://i.imgur.com/${imgur[1]}.gif`;
+    return url.replace(/^http:\/\//i, 'https://');
+}
+
+// Portada como fondo. El enlace se codifica para que no pueda salirse del estilo.
+function coverHTML(url, cls) {
+    if (!url || !/^https:\/\//i.test(url)) return '';
+    const safe = url.replace(/["'()\\\s<>&]/g, c => (c === '&' ? '&amp;' : '%' + c.charCodeAt(0).toString(16).padStart(2, '0')));
+    return `<div class="cover ${cls}"><div class="cover-img" style="background-image:url('${safe}')"></div><div class="cover-fade"></div></div>`;
+}
+
+let coverCheck = 0;
+function previewCover() {
+    const input = document.getElementById('prof-cover');
+    const box = document.getElementById('cover-preview');
+    const note = document.getElementById('cover-note');
+    const url = normalizeCoverUrl(input.value);
+    const check = ++coverCheck;
+    const help = 'Pega el enlace directo de una imagen o GIF. También sirven los enlaces de Giphy e Imgur.';
+    const show = (html, text, bad = false) => {
+        if (check !== coverCheck) return;
+        box.innerHTML = html;
+        note.textContent = text;
+        note.classList.toggle('bad', bad);
+    };
+    document.getElementById('cover-clear').classList.toggle('hidden', !input.value.trim());
+    if (!url) return show('<span>Sin portada</span>', help);
+    show('<span>Cargando...</span>', help);
+    const img = new Image();
+    img.onload = () => show(coverHTML(url, 'cover-edit'), 'Así se verá. Si es un GIF, se mueve.');
+    img.onerror = () => show('<span>No se pudo cargar</span>', 'Ese enlace no abre una imagen. Haz clic derecho sobre la imagen o GIF, elige "Copiar dirección de imagen" y pégala aquí.', true);
+    img.src = url;
+}
+
+function clearCover() {
+    document.getElementById('prof-cover').value = '';
+    previewCover();
+}
+
 async function handleSaveProfile(e) {
     e.preventDefault();
     if (!state.currentUser) return;
@@ -5471,7 +5519,8 @@ async function handleSaveProfile(e) {
     const newPassword = document.getElementById('prof-new-password')?.value;
     const confirmPassword = document.getElementById('prof-confirm-password')?.value;
 
-    let updateData = { nombres, modo, familia, avatar, genero };
+    const cover = normalizeCoverUrl(document.getElementById('prof-cover').value);
+    let updateData = { nombres, modo, familia, avatar, genero, cover };
 
     if (newPassword || confirmPassword) {
         if (newPassword !== confirmPassword) {
@@ -5508,10 +5557,14 @@ async function handleSaveProfile(e) {
                 if (document.getElementById('prof-new-password')) document.getElementById('prof-new-password').value = '';
                 if (document.getElementById('prof-confirm-password')) document.getElementById('prof-confirm-password').value = '';
                 
-                alert("¡Perfil actualizado correctamente!");
+                const saved = state.users.find(u => String(u.id) === String(state.currentUser.id));
+                alert(saved && (saved.cover || '') !== cover
+                    ? "Tu perfil se guardó, pero el servidor aún no acepta portadas. Inténtalo de nuevo en unos minutos."
+                    : "¡Perfil actualizado correctamente!");
                 navigateTo('view-profile-card');
             } else {
-                alert("Ocurrió un error al guardar los cambios.");
+                const data = await response.json().catch(() => ({}));
+                alert(data.error || "Ocurrió un error al guardar los cambios.");
             }
         } catch (err) {
             console.error("Error al sincronizar perfil con backend:", err);
@@ -5524,6 +5577,9 @@ function fillProfileEditForm() {
     if (!state.currentUser) return;
     document.getElementById('prof-nickname').value = state.currentUser.nickname || '';
     document.getElementById('prof-nombres').value = state.currentUser.nombres || '';
+    const mine = state.users.find(u => String(u.id) === String(state.currentUser.id));
+    document.getElementById('prof-cover').value = (mine && mine.cover) || '';
+    previewCover();
     
     const avatarVal = state.currentUser.avatar || 'https://i.imgur.com/6VBx3io.png';
     document.getElementById('prof-avatar').value = avatarVal;
@@ -5578,7 +5634,8 @@ function renderProfileCard() {
 
     container.innerHTML = `
         <div class="max-w-md mx-auto">
-            <div id="profile-collectible" class="collectible tilt" style="--tier-color:${escapeHtml(frameColor)}">
+            <div id="profile-collectible" class="collectible tilt ${me && me.cover ? 'has-cover' : ''}" style="--tier-color:${escapeHtml(frameColor)}">
+                ${coverHTML(me && me.cover, 'cover-card')}
                 <div class="collectible-top">
                     <span class="collectible-brand">AWC LATAM</span>
                     ${best && best.tier ? `<span id="card-tier-badge" class="collectible-tier" style="background:${escapeHtml(frameColor)}">${escapeHtml(best.tier.name)}</span>` : ''}
@@ -6703,7 +6760,8 @@ function showUserCard(event, username) {
     const modoText = Array.isArray(modoArr) ? modoArr.join(', ') : modoArr;
 
     card.innerHTML = `
-        <div class="flex items-center space-x-3 mb-3">
+        ${coverHTML(user.cover, 'cover-hover')}
+        <div class="relative flex items-center space-x-3 mb-3 ${user.cover ? 'with-cover' : ''}">
             ${framedAvatar(user.frame, avatarUrl, 54, `<div class="w-12 h-12 rounded-xl overflow-hidden bg-wine-900 border border-wine-700/60 flex-shrink-0">
                 <img src="${escapeHtml(avatarUrl)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" class="w-full h-full object-cover">
             </div>`)}
@@ -6896,8 +6954,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const formLog = document.getElementById('form-login');
     if (formLog) formLog.addEventListener('submit', handleLogin);
 
-    const formProfile = document.getElementById('form-profile-edit');
-    if (formProfile) formProfile.addEventListener('submit', handleSaveProfile);
 
     initFx();
 

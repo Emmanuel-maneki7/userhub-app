@@ -251,8 +251,8 @@ app.get('/api/users', async (req, res) => {
       include: userInclude,
       orderBy: { createdAt: 'desc' }
     });
-    const frames = await equippedFrames();
-    res.json(users.map(u => ({ ...publicUser(u), frame: frames.get(u.id) || null })));
+    const [frames, covers] = await Promise.all([equippedFrames(), profileCovers()]);
+    res.json(users.map(u => ({ ...publicUser(u), frame: frames.get(u.id) || null, cover: covers.get(u.id) || null })));
   } catch (error) {
     console.error("Error al obtener usuarios:", error);
     res.status(500).json({ error: "Error al obtener la lista de usuarios" });
@@ -521,6 +521,10 @@ app.put('/api/users/:id', authenticate, requireSelfOrPrivileged, async (req, res
   if (avatar !== undefined && avatar !== null && avatar !== '' && !isValidAvatar(avatar)) {
     return res.status(400).json({ error: "La imagen de perfil no es válida" });
   }
+  const cover = req.body?.cover; // undefined = no cambia, vacío = se quita
+  if (cover && !isValidCover(cover)) {
+    return res.status(400).json({ error: "El enlace de la portada no es válido: debe empezar con https://" });
+  }
   if (password !== undefined && password !== null && String(password).trim() !== '') {
     if (String(password).length < 4 || String(password).length > 72) {
       return res.status(400).json({ error: "La contraseña debe tener entre 4 y 72 caracteres" });
@@ -543,6 +547,7 @@ app.put('/api/users/:id', authenticate, requireSelfOrPrivileged, async (req, res
       },
       include: userInclude
     });
+    if (cover !== undefined) await saveCover(updatedUser.id, cover);
     res.json(publicUser(updatedUser));
   } catch (error) {
     console.error("Error al actualizar perfil por ID:", error);
@@ -1170,6 +1175,33 @@ async function equippedFrames() {
   }
 }
 
+// Portadas del perfil (imagen o GIF por enlace), en su propia tabla
+async function profileCovers() {
+  try {
+    const rows = await prisma.$queryRaw`SELECT "userId", "url" FROM "UserCover"`;
+    return new Map(rows.map(r => [Number(r.userId), r.url]));
+  } catch (error) {
+    console.error('No se pudieron leer las portadas:', error.message);
+    return new Map();
+  }
+}
+
+function isValidCover(url) {
+  if (typeof url !== 'string' || url.length > 1000) return false;
+  try {
+    return new URL(url).protocol === 'https:';
+  } catch (e) {
+    return false;
+  }
+}
+
+async function saveCover(userId, url) {
+  if (!url) await prisma.$executeRaw`DELETE FROM "UserCover" WHERE "userId" = ${userId}::int`;
+  else await prisma.$executeRaw`
+    INSERT INTO "UserCover" ("userId", "url") VALUES (${userId}::int, ${url}::text)
+    ON CONFLICT ("userId") DO UPDATE SET "url" = EXCLUDED."url"`;
+}
+
 async function shopState(userId) {
   const [wallet] = await prisma.$queryRaw`SELECT "points", "frame" FROM "Wallet" WHERE "userId" = ${userId}::int`;
   const owned = await prisma.$queryRaw`SELECT "frame" FROM "UserFrame" WHERE "userId" = ${userId}::int ORDER BY "createdAt"`;
@@ -1358,6 +1390,12 @@ async function ensureDatabase() {
       CONSTRAINT "PointLog_pkey" PRIMARY KEY ("id"),
       CONSTRAINT "PointLog_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE)`,
     `ALTER TABLE "PointLog" ADD COLUMN IF NOT EXISTS "givenBy" TEXT NOT NULL DEFAULT ''`,
+    // Portadas del perfil
+    `CREATE TABLE IF NOT EXISTS "UserCover" (
+      "userId" INTEGER NOT NULL,
+      "url" TEXT NOT NULL,
+      CONSTRAINT "UserCover_pkey" PRIMARY KEY ("userId"),
+      CONSTRAINT "UserCover_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE)`,
     // Limpieza: la versión anterior guardaba el en vivo como "familias" falsas
     `DELETE FROM "Clan" WHERE left("name", 8) = '__LIVE__'`,
     `DO $$ BEGIN

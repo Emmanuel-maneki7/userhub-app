@@ -23,6 +23,14 @@ model User {
   wallet    Wallet?
   frames    UserFrame[]
   pointLog  PointLog[]
+  cover     UserCover?
+}
+
+// Portada del perfil: enlace a una imagen o GIF
+model UserCover {
+  userId Int    @id
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  url    String
 }
 
 // 7AU Points de cada cuenta y el marco que lleva puesto

@@ -164,3 +164,28 @@
 .live-avatar, .live-avatar img, .nav-user img, .rk-av, .sw-av, .bk-av, .tier-chip > img, .fr-none img,
 img.rounded-full, .rounded-full:has(> img), .rounded-xl:has(> img[class*="object-cover"]), .rounded-xl > img.object-cover,
 #avatar-preview, :has(> #avatar-preview) { border-radius: 50% !important; }
+
+/* ==========================================================================
+   PORTADA DEL PERFIL (imagen o GIF): se ve arriba y se desvanece hacia la tarjeta
+   ========================================================================== */
+.cover { position: absolute; left: 0; right: 0; top: 0; overflow: hidden; pointer-events: none; }
+.cover-img, .cover-fade { position: absolute; inset: 0; }
+.cover-img { background-position: center; background-size: cover; background-repeat: no-repeat; }
+.cover-card { --to: #170b0c; height: 215px; }
+.cover-hover { --to: #201012; height: 104px; }
+.cover-fade { background: linear-gradient(to bottom, rgba(12, 5, 6, 0.35) 0%, rgba(12, 5, 6, 0) 28%, rgba(12, 5, 6, 0) 50%, var(--to) 100%); }
+
+.collectible > .cover { position: absolute; }
+.collectible.has-cover .collectible-top { margin-bottom: 3.6rem; }
+.collectible.has-cover .collectible-brand { color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9); }
+
+#user-hover-card { overflow: hidden; }
+#user-hover-card > :not(.cover) { position: relative; }
+#user-hover-card .with-cover { padding-top: 76px; align-items: flex-end; }
+#user-hover-card .with-cover h4, #user-hover-card .with-cover p { text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9); }
+
+.cover-preview { position: relative; height: 130px; margin-bottom: 0.6rem; display: grid; place-items: center; overflow: hidden; color: var(--muted); font-size: 0.9rem; background: var(--input); border: 1px dashed var(--border-strong); }
+.cover-edit { bottom: 0; }
+.cover-edit .cover-fade { display: none; }
+.cover-note { margin-top: 0.45rem; font-size: 0.85rem; color: var(--muted); }
+.cover-note.bad { color: #fca5a5; }

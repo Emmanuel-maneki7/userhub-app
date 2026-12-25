@@ -74,8 +74,8 @@
     <style id="toast-styles"></style>
 
     <!-- ARCHIVO DE ESTILOS EXTERNO -->
-    <link rel="stylesheet" href="style.css?v=2026122404">
-    <link rel="stylesheet" href="marcos.css?v=2026122404">
+    <link rel="stylesheet" href="style.css?v=2026122406">
+    <link rel="stylesheet" href="marcos.css?v=2026122406">
 </head>
 <body class="bg-[#0d090a] text-zinc-100 min-h-screen flex flex-col font-sans selection:bg-wine-600 selection:text-white">
 
@@ -420,6 +420,17 @@
                                    oninput="document.getElementById('avatar-preview').src = this.value || 'https://i.imgur.com/6VBx3io.png'"
                                    class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl py-2.5 px-4 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500 transition-all text-sm">
                         </div>
+                    </div>
+
+                    <div>
+                        <label for="prof-cover" class="block text-xs font-semibold text-wine-300 uppercase tracking-wider mb-2">Portada (imagen o GIF)</label>
+                        <div id="cover-preview" class="cover-preview"><span>Sin portada</span></div>
+                        <div class="flex items-center gap-2">
+                            <input type="url" id="prof-cover" maxlength="1000" placeholder="https://media.giphy.com/media/.../giphy.gif" oninput="previewCover()" aria-describedby="cover-note"
+                                   class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl py-2.5 px-4 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-wine-500 transition-all text-sm">
+                            <button type="button" id="cover-clear" onclick="clearCover()" class="hidden px-3 py-2.5 text-sm font-semibold text-white bg-wine-900 border border-wine-800">Quitar</button>
+                        </div>
+                        <p id="cover-note" class="cover-note" aria-live="polite"></p>
                     </div>
 
                     <div>
@@ -1278,8 +1289,8 @@
     <!-- PREVISUALIZACIÓN DE PERFIL FIJA (en móvil se muestra como panel inferior al tocar un nickname) -->
     <div id="user-hover-card" role="tooltip"></div>
 
-    <script src="marcos.js?v=2026122404"></script>
-    <script src="script.js?v=2026122404"></script>
+    <script src="marcos.js?v=2026122406"></script>
+    <script src="script.js?v=2026122406"></script>
 
     <!-- MEJORAS EXTRA: swipe del carrusel, tap en móvil y aviso de servidor lento -->
     <script>
