@@ -300,3 +300,17 @@ main { overflow-x: clip; } /* las esquinas sobresalen un poco: que no ensanchen 
 @keyframes cdRise { 0% { translate: 0 0; opacity: 0; } 20% { opacity: 1; } 75% { opacity: 0.8; } 100% { translate: 0 -70px; opacity: 0; } }
 @keyframes cdSmoke { from { translate: -14px 6px; opacity: 0.35; } to { translate: 14px -8px; opacity: 0.95; } }
 @keyframes cdRipple { from { transform: scale(1); opacity: 0.9; } to { transform: scale(1.045, 1.035); opacity: 0; } }
+
+/* Vista previa de la tarjeta (botón "Ver tarjeta" de la tienda) */
+.shop-item button.see { margin-top: -0.35rem; background: none; border: 1px solid var(--border-strong); }
+.card-preview { padding: 1.5rem 1.75rem; }
+.cp-box { width: min(26rem, 100%); }
+.cp-stage > .collectible { width: 100%; margin: 0; transform-origin: top center; }
+.cp-nav { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; margin: 2rem 0 0.9rem; text-align: center; }
+.cp-nav h3 { font-size: 1.5rem; color: var(--text); }
+.cp-nav button { width: 44px; height: 44px; font-size: 1.2rem; color: var(--text); background: rgba(255, 255, 255, 0.12); }
+.cp-nav button:hover { background: rgba(255, 255, 255, 0.22); }
+.cp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.cp-actions .modal-btn { min-height: 44px; }
+.cp-actions .modal-btn:disabled { color: var(--text-2) !important; background: #2b1d1e !important; filter: none !important; cursor: default; }
+.cp-nav button:focus-visible, .cp-actions button:focus-visible { outline: 2px solid var(--wine-light); outline-offset: 2px; }

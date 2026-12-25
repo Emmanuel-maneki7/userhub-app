@@ -155,6 +155,7 @@ function renderFrameShop() {
                 ${preview}
                 <b>${escapeHtml(name)}</b>
                 <button type="button" onclick="equipFrame(${id ? `'${id}'` : 'null'})" ${on ? 'disabled' : ''}>${on ? 'Puesto' : (id ? 'Usar' : 'Quitar marco')}</button>
+                ${id ? seeCardBtn(id) : ''}
             </div>`;
     };
 
@@ -163,7 +164,7 @@ function renderFrameShop() {
             <div class="shop-wallet">
                 <div>
                     <h3>7AU Points</h3>
-                    <p class="shop-note">Los entregan el administrador y los moderadores. Cada marco cuesta ${fmt7au(shop.price)}.</p>
+                    <p class="shop-note">Los entregan el administrador y los moderadores. Cada marco cuesta ${fmt7au(shop.price)} e incluye la decoración de toda la tarjeta.</p>
                 </div>
                 <span class="shop-points">${fmt7au(shop.points)}</span>
             </div>
@@ -190,9 +191,95 @@ function renderFrameShop() {
                             <button type="button" class="buy" onclick="buyFrame('${f.id}')" ${missing > 0 ? 'disabled' : ''}>
                                 ${missing > 0 ? `Te faltan ${fmt7au(missing)}` : `Comprar por ${fmt7au(shop.price)}`}
                             </button>
+                            ${seeCardBtn(f.id)}
                         </div>`).join('')}
                 </div>`}
         </div>`;
+}
+
+const seeCardBtn = (id) => `<button type="button" class="see" onclick="previewCard('${id}')">Ver tarjeta</button>`;
+
+// Muestra la carta del jugador con un marco puesto, sin comprarlo ni cambiar nada
+function previewCard(startId) {
+    const card = document.getElementById('profile-collectible');
+    if (!card || !shop) return;
+    const back = document.activeElement;
+    const url = state.currentUser.avatar || 'https://i.imgur.com/6VBx3io.png';
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay card-preview';
+    overlay.innerHTML = `
+        <div class="cp-box" role="dialog" aria-modal="true" aria-labelledby="cp-name">
+            <div class="cp-stage"></div>
+            <div class="cp-nav">
+                <button type="button" data-go="-1" aria-label="Marco anterior"><i class="ph-bold ph-caret-left"></i></button>
+                <h3 id="cp-name" aria-live="polite"></h3>
+                <button type="button" data-go="1" aria-label="Marco siguiente"><i class="ph-bold ph-caret-right"></i></button>
+            </div>
+            <div class="cp-actions">
+                <button type="button" class="modal-btn modal-cancel" data-close>Cerrar</button>
+                <button type="button" class="modal-btn modal-ok" data-act></button>
+            </div>
+        </div>`;
+    const stage = overlay.querySelector('.cp-stage');
+    const act = overlay.querySelector('[data-act]');
+    let i = Math.max(0, FRAMES.findIndex(f => f.id === startId));
+
+    const fit = () => {
+        const c = stage.firstElementChild;
+        const s = Math.min(1, (window.innerHeight - 210) / c.offsetHeight);
+        c.style.scale = s;
+        stage.style.height = `${c.offsetHeight * s}px`;
+    };
+    const draw = () => {
+        const f = FRAMES[i];
+        const copy = card.cloneNode(true);
+        copy.removeAttribute('id');
+        copy.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+        copy.querySelectorAll('.cd, .collectible-hint').forEach(el => el.remove());
+        copy.classList.remove('tilt');
+        copy.classList.add('has-deco');
+        copy.inert = true;
+        copy.insertAdjacentHTML('afterbegin', cardDeco(f.id));
+        const avatar = copy.querySelector('.collectible-avatar');
+        avatar.classList.add('has-frame');
+        avatar.innerHTML = framedAvatar(f.id, url, 128);
+        stage.replaceChildren(copy);
+        overlay.querySelector('#cp-name').textContent = f.name;
+
+        const missing = shop.price - shop.points;
+        const mine = shop.owned.includes(f.id);
+        const on = shop.frame === f.id;
+        act.disabled = on || (!mine && missing > 0);
+        act.textContent = on ? 'Puesto' : mine ? 'Usar' : missing > 0 ? `Te faltan ${fmt7au(missing)}` : `Comprar por ${fmt7au(shop.price)}`;
+        fit();
+    };
+    const go = (n) => { i = (i + n + FRAMES.length) % FRAMES.length; draw(); };
+    const close = () => {
+        document.removeEventListener('keydown', onKey);
+        window.removeEventListener('resize', fit);
+        overlay.remove();
+        if (back && back.isConnected) back.focus({ preventScroll: true });
+    };
+    const onKey = (e) => {
+        if (e.key === 'Escape') close();
+        else if (e.key === 'ArrowLeft') go(-1);
+        else if (e.key === 'ArrowRight') go(1);
+    };
+    overlay.addEventListener('click', (e) => {
+        const nav = e.target.closest('[data-go]');
+        if (nav) return go(Number(nav.dataset.go));
+        if (e.target === overlay || e.target.closest('[data-close]')) return close();
+        if (e.target.closest('[data-act]')) {
+            const f = FRAMES[i];
+            close();
+            shop.owned.includes(f.id) ? equipFrame(f.id) : buyFrame(f.id);
+        }
+    });
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', fit);
+    document.body.appendChild(overlay);
+    draw();
+    overlay.querySelector('[data-close]').focus({ preventScroll: true });
 }
 
 // Refleja el marco nuevo en toda la página sin esperar al servidor
