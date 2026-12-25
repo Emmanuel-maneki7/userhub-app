@@ -6735,13 +6735,94 @@ function showUserCard(event, username) {
         </div>
     `;
 
-    card.classList.remove('hidden');
+    openFloatCard(card, event);
+}
+
+// ---------------------------------------------------------------------
+//  La tarjeta vuela junto al cursor: sale del punto donde está el mouse, lo sigue con
+//  suavidad y cambia de lado cerca de los bordes para no salirse de la pantalla.
+//  En celular se coloca junto al nombre que se tocó.
+// ---------------------------------------------------------------------
+const floatCard = { open: false, touch: false, x: 0, y: 0, tx: 0, ty: 0, raf: 0, last: 0, hideTimer: 0 };
+
+function aimFloatCard(card, px, py, gap) {
+    const w = card.offsetWidth, h = card.offsetHeight, m = 10;
+    const top = (document.querySelector('.site-header')?.getBoundingClientRect().bottom || 0) + m;
+    const nav = floatCard.touch ? 64 : 0; // menú inferior del celular
+    let x = px + gap, y = py + gap;
+    if (floatCard.touch) x = px - w / 2;
+    else if (x + w > innerWidth - m) x = px - gap - w;
+    if (y + h > innerHeight - m - nav) y = py - gap - h;
+    floatCard.tx = Math.max(m, Math.min(x, innerWidth - w - m));
+    floatCard.ty = Math.max(top, Math.min(y, innerHeight - h - m - nav));
+}
+
+function placeFloatCard(card) {
+    card.style.translate = `${floatCard.x.toFixed(1)}px ${floatCard.y.toFixed(1)}px`;
+}
+
+function flyFloatCard(now) {
+    const card = document.getElementById('user-hover-card');
+    // Según el tiempo y no los cuadros: se siente igual en un equipo lento o en uno de 144 Hz
+    const k = 1 - Math.exp(-Math.max(0, Math.min(now - floatCard.last, 100)) / 75);
+    floatCard.last = now;
+    const dx = floatCard.tx - floatCard.x, dy = floatCard.ty - floatCard.y;
+    const done = Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5;
+    floatCard.x = done ? floatCard.tx : floatCard.x + dx * k;
+    floatCard.y = done ? floatCard.ty : floatCard.y + dy * k;
+    placeFloatCard(card);
+    floatCard.raf = done || !floatCard.open ? 0 : requestAnimationFrame(flyFloatCard);
+}
+
+function moveFloatCard(card, px, py, gap) {
+    aimFloatCard(card, px, py, gap);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        floatCard.x = floatCard.tx;
+        floatCard.y = floatCard.ty;
+        placeFloatCard(card);
+    } else if (!floatCard.raf) {
+        floatCard.last = performance.now();
+        floatCard.raf = requestAnimationFrame(flyFloatCard);
+    }
+}
+
+function openFloatCard(card, event) {
+    clearTimeout(floatCard.hideTimer);
+    const target = event && event.target && event.target.closest && event.target.closest('[onmouseenter^="showUserCard"]');
+    const box = target ? target.getBoundingClientRect() : { left: innerWidth / 2, width: 0, top: innerHeight / 2, height: 0 };
+    floatCard.touch = matchMedia('(hover: none)').matches;
+    const px = floatCard.touch || !event || event.clientX === undefined ? box.left + box.width / 2 : event.clientX;
+    const py = floatCard.touch || !event || event.clientY === undefined ? box.top + box.height / 2 : event.clientY;
+
+    if (!floatCard.open) {
+        // Arranca pequeña desde el cursor; al pasar de un nombre a otro solo se desliza
+        floatCard.x = px - card.offsetWidth / 2;
+        floatCard.y = py - card.offsetHeight / 2;
+        placeFloatCard(card);
+        void card.offsetWidth;
+    }
+    floatCard.open = true;
+    card.classList.add('open');
+    moveFloatCard(card, px, py, 20);
 }
 
 function hideUserCard() {
-    const card = document.getElementById('user-hover-card');
-    if (card) card.classList.add('hidden');
+    // Pequeña espera para que no parpadee al pasar de un nombre al siguiente
+    clearTimeout(floatCard.hideTimer);
+    floatCard.hideTimer = setTimeout(() => {
+        floatCard.open = false;
+        const card = document.getElementById('user-hover-card');
+        if (card) card.classList.remove('open');
+    }, 140);
 }
+
+document.addEventListener('pointermove', (e) => {
+    if (!floatCard.open || e.pointerType === 'touch') return;
+    // Si la lista se redibujó bajo el cursor, el nombre ya no avisa que se salió: se comprueba aquí
+    if (!e.target.closest || !e.target.closest('[onmouseenter^="showUserCard"]')) return hideUserCard();
+    moveFloatCard(document.getElementById('user-hover-card'), e.clientX, e.clientY, 20);
+});
+document.addEventListener('scroll', () => { if (floatCard.open) hideUserCard(); }, { passive: true, capture: true });
 
 function escapeHtml(str) {
     if (typeof str !== 'string') return str;
