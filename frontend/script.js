@@ -980,14 +980,20 @@ function navigateTo(viewId, keepLink = false) {
     });
     if (viewId === 'view-events') {
         if (linkEventId) renderUserEventsView(true);
-        loading = Promise.all([linkEventId ? fetchUsers() : null, fetchActiveEventFromDB()]).then(() => {
+        loading = Promise.all([linkEventId || state.users.length === 0 ? fetchUsers() : null, fetchActiveEventFromDB()]).then(() => {
             renderUserEventsView(true);
             syncUrl();
         });
     }
     if (viewId === 'view-event-history') { renderEventHistory(); fetchUsers().then(() => renderEventHistory()); }
     if (viewId === 'view-profile-card') { renderProfileCard(); Promise.all([fetchUsers(), loadShop()]).then(() => renderProfileCard()); }
-    if (viewId === 'view-profile-edit') fillProfileEditForm();
+    if (viewId === 'view-profile-edit') {
+        fillProfileEditForm();
+        if (!profileExtrasLoaded) fetchUsers().then(() => {
+            if (isViewOpen('view-profile-edit') && state.currentUser && !profileExtrasLoaded) fillProfileExtras();
+        });
+    }
+    if (viewId === 'view-register') fillCountrySelect('reg-country', document.getElementById('reg-country').value);
     return loading;
 }
 
@@ -1026,7 +1032,7 @@ function renderNavActions() {
             <span class="nav-sep" aria-hidden="true"></span>
             <a href="/perfil" data-ir="" class="nav-user${profileActive}" title="Mi perfil">
                 ${framedAvatar(frameOf(cu.id), cu.avatar || 'https://i.imgur.com/6VBx3io.png', 30, `<img src="${escapeHtml(cu.avatar || 'https://i.imgur.com/6VBx3io.png')}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="">`)}
-                <span class="nav-user-name">${escapeHtml(cu.nickname)}</span>${roleChipHTML()}
+                <span class="nav-user-name">${flagOf(cu.id)}${escapeHtml(cu.nickname)}</span>${roleChipHTML()}
             </a>
             <button type="button" onclick="handleLogout()" class="nav-link nav-logout" title="Cerrar sesión" aria-label="Cerrar sesión">
                 <i class="ph-bold ph-sign-out"></i><span class="sr-label">Salir</span>
@@ -1658,7 +1664,7 @@ function renderParticipantsBadges() {
     container.innerHTML = list.map(p => `
         <span class="inline-flex items-center space-x-2 px-3 py-1 rounded-xl bg-wine-900 border border-wine-700 text-xs text-white">
             ${p.isBot ? '🤖' : `<img src="${escapeHtml(p.avatar)}" class="w-4 h-4 rounded-full object-cover">`}
-            <span class="font-bold">${escapeHtml(p.name)}</span>
+            <span class="font-bold">${flagOf(p.id)}${escapeHtml(p.name)}</span>
             <button onclick="removeParticipantFromSetup('${p.id}')" class="text-slate-400 hover:text-red-400 ml-1">
                 <i class="ph-bold ph-x"></i>
             </button>
@@ -2988,7 +2994,7 @@ function renderDirectParticipantsBadges() {
     container.innerHTML = list.map(p => `
         <span class="inline-flex items-center space-x-2 px-3 py-1 rounded-xl bg-wine-900 border border-wine-700 text-xs text-white">
             ${p.isBot ? '🤖' : `<img src="${escapeHtml(p.avatar)}" class="w-4 h-4 rounded-full object-cover">`}
-            <span class="font-bold">${escapeHtml(p.name)}</span>
+            <span class="font-bold">${flagOf(p.id)}${escapeHtml(p.name)}</span>
             <button onclick="removeDirectParticipant('${p.id}')" class="text-slate-400 hover:text-red-400 ml-1">
                 <i class="ph-bold ph-x"></i>
             </button>
@@ -3129,7 +3135,7 @@ function directMatchHTML(m, group, r, mi, isAdmin) {
             <div class="bk-side ${isWin ? 'bk-win' : (isLose ? 'bk-lose' : '')}" ${isWin ? `data-win="${bkKey(group, r, mi)}-${p.id}"` : ''}>
                 ${p.seed ? `<span class="bk-seed" title="Puesto en la tabla">${p.seed}</span>` : ''}
                 ${avatar}
-                <span class="bk-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
+                <span class="bk-name" title="${escapeHtml(p.name)}">${flagOf(p.id)}${escapeHtml(p.name)}</span>
                 ${isAdmin && bothReal ? `
                     <button onclick="setDirectWinner('${group}', ${r}, ${mi}, '${p.id}')" class="bk-pick ${isWin ? 'on' : ''}" title="${isWin ? 'Quitar ganador' : 'Elegir ganador'}">✔</button>
                 ` : (isWin ? '<span class="bk-tick">✔</span>' : '')}
@@ -3590,7 +3596,7 @@ function scorePodiumHTML(winners) {
                         <div class="podium-avatar">
                             ${w.isBot ? '<span class="podium-bot">🤖</span>' : `<img src="${escapeHtml(w.avatar || '')}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="">`}
                         </div>
-                        <span class="podium-name">${escapeHtml(w.name)}</span>
+                        <span class="podium-name">${flagOf(w.id)}${escapeHtml(w.name)}</span>
                         <div class="podium-points">${fmtPts(w.points)}<small>PTS</small></div>
                     </div>
                 `).join('')}
@@ -3671,7 +3677,7 @@ function scoreRoomsHTML(evt, roundNumber, editable) {
                             <div class="score-row">
                                 <div class="flex items-center gap-2 min-w-0">
                                     ${p.isBot ? '<span class="text-base">🤖</span>' : `<img src="${escapeHtml(p.avatar)}" class="w-6 h-6 rounded-full object-cover flex-shrink-0">`}
-                                    <span class="text-xs font-bold text-white truncate">${escapeHtml(p.name)}</span>
+                                    <span class="text-xs font-bold text-white truncate">${flagOf(p.id)}${escapeHtml(p.name)}</span>
                                 </div>
                                 <div class="flex items-center gap-2 flex-shrink-0">
                                     <span class="score-total" data-total="${sid}">Total: ${fmtPts(totals[id] || 0)}</span>
@@ -3962,7 +3968,7 @@ function renderScoreParticipantsBadges() {
     container.innerHTML = list.map(p => `
         <span class="inline-flex items-center space-x-2 px-3 py-1 rounded-xl bg-wine-900 border border-wine-700 text-xs text-white">
             ${p.isBot ? '🤖' : `<img src="${escapeHtml(p.avatar)}" class="w-4 h-4 rounded-full object-cover">`}
-            <span class="font-bold">${escapeHtml(p.name)}</span>
+            <span class="font-bold">${flagOf(p.id)}${escapeHtml(p.name)}</span>
             <button onclick="removeScoreParticipant('${p.id}')" class="text-slate-400 hover:text-red-400 ml-1">
                 <i class="ph-bold ph-x"></i>
             </button>
@@ -4258,7 +4264,7 @@ function renderScoreRoomsPreview() {
                     <div class="score-row">
                         <div class="flex items-center gap-2 min-w-0">
                             ${p.isBot ? '<span class="text-base">🤖</span>' : `<img src="${escapeHtml(p.avatar)}" class="w-6 h-6 rounded-full object-cover flex-shrink-0">`}
-                            <span class="text-xs font-bold text-white truncate">${escapeHtml(p.name)}</span>
+                            <span class="text-xs font-bold text-white truncate">${flagOf(p.id)}${escapeHtml(p.name)}</span>
                         </div>
                     </div>
                 `;
@@ -4742,7 +4748,7 @@ function swissMatchesHTML(round, roundIdx, isAdmin) {
             <div class="sw-side sw-side-${letter.toLowerCase()} ${cls}" ${isWin ? `data-win="${roundIdx}-${idx}-${p.id}"` : ''}>
                 <span class="sw-tag">${letter}</span>
                 ${avatar}
-                <span class="bk-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+                <span class="bk-name" title="${escapeHtml(name)}">${bye ? '' : flagOf(p.id)}${escapeHtml(name)}</span>
                 ${isAdmin && !bye
                     ? `<button onclick="setMatchWinner(${roundIdx}, ${idx}, '${p.id}')" class="bk-pick sw-pick ${isWin ? 'on' : ''}" title="${isWin ? 'Quitar ganador' : 'Elegir ganador'}">✔</button>`
                     : (isWin ? '<span class="bk-tick">✔</span>' : '')}
@@ -4778,7 +4784,7 @@ function swissEditRowsHTML(evt) {
                 <td class="py-1">
                     <div class="flex items-center space-x-2">
                         ${p.isBot ? '🤖' : `<img src="${escapeHtml(p.avatar)}" class="w-5 h-5 rounded-full object-cover">`}
-                        <span class="font-bold text-white">${escapeHtml(p.name)}</span>
+                        <span class="font-bold text-white">${flagOf(p.id)}${escapeHtml(p.name)}</span>
                         ${evt.adjust && evt.adjust[p.id] ? `<button onclick="resetSwissStanding('${p.id}')" class="sw-reset" title="Quitar los cambios hechos a mano">Editado ↺</button>` : ''}
                     </div>
                 </td>
@@ -4830,7 +4836,7 @@ function swissRankingHTML(evt) {
                     <li class="rk-row ${i < 3 && item.points > 0 ? 'rk-top' : ''}">
                         <span class="rk-pos">${i + 1}</span>
                         ${p.isBot ? '<span class="rk-av rk-bot">🤖</span>' : framedAvatar(frameOf(p.id), p.avatar, 30, `<img src="${escapeHtml(p.avatar)}" class="rk-av" alt="">`)}
-                        <span class="rk-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
+                        <span class="rk-name" title="${escapeHtml(p.name)}">${flagOf(p.id)}${escapeHtml(p.name)}</span>
                         <span class="rk-wl">${item.wins}V ${item.losses}D</span>
                         <span class="rk-pts">${item.points}<small>pts</small></span>
                     </li>`;
@@ -4873,7 +4879,7 @@ function swissStandingsHTML(evt) {
                                 <td class="py-2">
                                     <div class="flex items-center space-x-2">
                                         ${item.participant.isBot ? '🤖' : `<img src="${escapeHtml(item.participant.avatar)}" class="w-5 h-5 rounded-full object-cover">`}
-                                        <span class="font-bold text-white">${escapeHtml(item.participant.name)}</span>
+                                        <span class="font-bold text-white">${flagOf(item.participant.id)}${escapeHtml(item.participant.name)}</span>
                                     </div>
                                 </td>
                                 <td class="py-2 text-center font-extrabold text-amber-400">${item.points} pts</td>
@@ -5238,7 +5244,7 @@ const historyCardHTML = (evt, idx) => `
                     <div class="flex flex-wrap gap-4 text-xs">
                         ${(evt.leaderboard || []).map((item, pIdx) => `
                             <span class="text-slate-300">
-                                <b class="text-amber-400">#${pIdx + 1}</b> ${escapeHtml(item.participant.name)} (${item.points} pts)
+                                <b class="text-amber-400">#${pIdx + 1}</b> ${flagOf(item.participant.id)}${escapeHtml(item.participant.name)} (${item.points} pts)
                             </span>
                         `).join(' • ')}
                     </div>
@@ -5281,6 +5287,7 @@ async function handleRegister(e) {
     const nickname = document.getElementById('reg-nickname')?.value.trim();
     const password = document.getElementById('reg-password')?.value;
     const genero = document.getElementById('reg-genero')?.value || 'Otros';
+    const country = document.getElementById('reg-country')?.value || '';
 
     if (!nickname || !password) {
         alert("Por favor completa todos los campos.");
@@ -5291,7 +5298,7 @@ async function handleRegister(e) {
         const response = await fetch(API_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ nickname, password, genero })
+            body: JSON.stringify({ nickname, password, genero, country })
         });
 
         if (response.ok) {
@@ -5595,7 +5602,12 @@ async function handleSaveProfile(e) {
     const confirmPassword = document.getElementById('prof-confirm-password')?.value;
 
     const cover = normalizeCoverUrl(document.getElementById('prof-cover').value);
-    let updateData = { nombres, modo, familia, avatar, genero, cover };
+    const country = document.getElementById('prof-country').value;
+    let updateData = { nombres, modo, familia, avatar, genero };
+    // Si los datos guardados no llegaron a cargar, la portada y el país no se tocan (podrían borrarse)
+    const formReady = profileExtrasLoaded;
+    if (formReady || cover) updateData.cover = cover;
+    if (formReady || country) updateData.country = country;
 
     if (newPassword || confirmPassword) {
         if (newPassword !== confirmPassword) {
@@ -5633,8 +5645,9 @@ async function handleSaveProfile(e) {
                 if (document.getElementById('prof-confirm-password')) document.getElementById('prof-confirm-password').value = '';
                 
                 const saved = state.users.find(u => String(u.id) === String(state.currentUser.id));
-                alert(saved && (saved.cover || '') !== cover
-                    ? "Tu perfil se guardó, pero el servidor aún no acepta portadas. Inténtalo de nuevo en unos minutos."
+                const pending = saved && ['cover', 'country'].some(k => updateData[k] !== undefined && (saved[k] || '') !== updateData[k]);
+                alert(pending
+                    ? "Tu perfil se guardó, pero el servidor aún no acepta la portada o el país. Inténtalo de nuevo en unos minutos."
                     : "¡Perfil actualizado correctamente!");
                 navigateTo('view-profile-card');
             } else {
@@ -5648,13 +5661,22 @@ async function handleSaveProfile(e) {
     }
 }
 
+let profileExtrasLoaded = false; // la portada y el país del formulario ya son los guardados
+
+// Portada y país vienen de la lista de usuarios, que puede tardar si se entra directo por el link
+function fillProfileExtras() {
+    const mine = state.users.find(u => String(u.id) === String(state.currentUser.id));
+    profileExtrasLoaded = !!mine;
+    document.getElementById('prof-cover').value = (mine && mine.cover) || '';
+    previewCover();
+    fillCountrySelect('prof-country', mine && mine.country);
+}
+
 function fillProfileEditForm() {
     if (!state.currentUser) return;
     document.getElementById('prof-nickname').value = state.currentUser.nickname || '';
     document.getElementById('prof-nombres').value = state.currentUser.nombres || '';
-    const mine = state.users.find(u => String(u.id) === String(state.currentUser.id));
-    document.getElementById('prof-cover').value = (mine && mine.cover) || '';
-    previewCover();
+    fillProfileExtras();
     
     const avatarVal = state.currentUser.avatar || 'https://i.imgur.com/6VBx3io.png';
     document.getElementById('prof-avatar').value = avatarVal;
@@ -5721,8 +5743,8 @@ function renderProfileCard() {
                     ${framedAvatar(me && me.frame, avatarUrl, 128, `<img src="${escapeHtml(avatarUrl)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="Avatar">`)}
                 </div>
 
-                <h2 class="collectible-name">${escapeHtml(state.currentUser.nickname)}</h2>
-                <p class="collectible-sub">${escapeHtml(state.currentUser.nombres || 'Sin nombre asignado')} · ${escapeHtml(generoVal)}</p>
+                <h2 class="collectible-name">${flagHTML(me && me.country)}${escapeHtml(state.currentUser.nickname)}</h2>
+                <p class="collectible-sub">${escapeHtml(state.currentUser.nombres || 'Sin nombre asignado')} · ${escapeHtml(generoVal)}${countryName(me && me.country) ? ` · ${countryName(me.country)}` : ''}</p>
                 ${roleChipHTML() ? `<div class="collectible-rolebox">${roleChipHTML()}</div>` : ''}
 
                 <div class="collectible-points">
@@ -6248,7 +6270,7 @@ function renderAdminUserTable() {
                 <td class="py-3 px-4 font-semibold text-wine-400 align-top flex items-center gap-2">
                     <img src="${escapeHtml(user.avatar || 'https://i.imgur.com/6VBx3io.png')}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" class="w-6 h-6 rounded-full object-cover border border-wine-800 flex-shrink-0">
                     <div>
-                        <span>${escapeHtml(username)}</span>
+                        <span>${flagHTML(user.country)}${escapeHtml(username)}</span>
                         <span class="block text-[10px] text-slate-500 font-normal">${escapeHtml(user.genero || 'Otros')}</span>
                     </div>
                 </td>
@@ -6487,7 +6509,7 @@ function renderPodium(top3, delta) {
                     <div class="podium-card tilt ${cls[m.rank]}">
                         <div class="podium-medal">${medal[m.rank]}</div>
                         <div class="podium-avatar ${frameById(u.frame) ? 'has-frame' : ''}">${framedAvatar(u.frame, avatar, m.rank === 1 ? 76 : 60, `<img src="${escapeHtml(avatar)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="">`)}</div>
-                        <span class="podium-name cursor-pointer" data-user="${escapeHtml(uname)}" onmouseenter="showUserCardFromEl(event, this)" onmouseleave="hideUserCard()">${escapeHtml(uname)}</span>
+                        <span class="podium-name cursor-pointer" data-user="${escapeHtml(uname)}" onmouseenter="showUserCardFromEl(event, this)" onmouseleave="hideUserCard()">${flagHTML(u.country)}${escapeHtml(uname)}</span>
                         <div class="podium-points">${m.puntos}<small>PTS</small></div>
                         ${deltaBadge(delta[u.id])}
                         <div class="podium-family">${escapeHtml(u.familia || 'Sin Familia / Ninguno')}</div>
@@ -6520,7 +6542,7 @@ function renderTierRow(m, delta) {
                         <img src="${escapeHtml(avatar)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" class="w-full h-full object-cover">
                     </div>`)}
                     <span class="cursor-pointer hover:text-wine-400 transition-colors" data-user="${escapeHtml(uname)}"
-                          onmouseenter="showUserCardFromEl(event, this)" onmouseleave="hideUserCard()">${escapeHtml(uname)}</span>
+                          onmouseenter="showUserCardFromEl(event, this)" onmouseleave="hideUserCard()">${flagHTML(u.country)}${escapeHtml(uname)}</span>
                 </div>
             </td>
             <td class="py-3 px-4 text-center font-extrabold text-amber-400">${m.puntos} pts</td>
@@ -6588,7 +6610,7 @@ function renderTierListBlock(tier, total, visible, delta) {
                         <div class="tier-chip">
                             ${framedAvatar(u.frame, avatar, 34, `<img src="${escapeHtml(avatar)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="">`)}
                             <div class="min-w-0">
-                                <span class="chip-name cursor-pointer" data-user="${escapeHtml(uname)}" onmouseenter="showUserCardFromEl(event, this)" onmouseleave="hideUserCard()">${escapeHtml(uname)}</span>
+                                <span class="chip-name cursor-pointer" data-user="${escapeHtml(uname)}" onmouseenter="showUserCardFromEl(event, this)" onmouseleave="hideUserCard()">${flagHTML(u.country)}${escapeHtml(uname)}</span>
                                 <span class="chip-pts">#${m.rank} · ${m.puntos} pts</span>
                             </div>
                             ${deltaBadge(delta[u.id])}
@@ -6724,7 +6746,7 @@ function renderHallOfFame() {
                         <div class="hof-avatar ${!ch.isBot && frameById(frameOf(ch.id)) ? 'has-frame' : ''}">
                             ${ch.isBot ? '<span class="text-3xl">🤖</span>' : framedAvatar(frameOf(ch.id), ch.avatar, 76, `<img src="${escapeHtml(ch.avatar)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="">`)}
                         </div>
-                        <div class="hof-name">${escapeHtml(ch.name)}</div>
+                        <div class="hof-name">${flagOf(ch.id)}${escapeHtml(ch.name)}</div>
                         <div class="hof-event">${escapeHtml(e.title)}</div>
                     </div>
                 `;
@@ -6849,9 +6871,9 @@ function showUserCard(event, username) {
                 <img src="${escapeHtml(avatarUrl)}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" class="w-full h-full object-cover">
             </div>`)}
             <div class="overflow-hidden">
-                <h4 class="text-white font-bold text-sm truncate">${escapeHtml(username)}</h4>
+                <h4 class="text-white font-bold text-sm truncate">${flagHTML(user.country)}${escapeHtml(username)}</h4>
                 <p class="text-slate-400 text-xs truncate">${escapeHtml(user.nombres || 'Sin nombre')}</p>
-                <span class="text-[10px] px-2 py-0.5 rounded-full bg-wine-900 text-wine-300 font-mono inline-block mt-0.5">${escapeHtml(generoVal)}</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-wine-900 text-wine-300 font-mono inline-block mt-0.5">${escapeHtml(generoVal)}${countryName(user.country) ? ` · ${countryName(user.country)}` : ''}</span>
             </div>
         </div>
         <div class="grid grid-cols-2 gap-2 text-xs py-2 border-y border-wine-900/80 mb-2">

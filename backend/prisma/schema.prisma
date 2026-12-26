@@ -24,6 +24,14 @@ model User {
   frames    UserFrame[]
   pointLog  PointLog[]
   cover     UserCover?
+  country   UserCountry?
+}
+
+// País del jugador: código de dos letras (pe, mx, ar...)
+model UserCountry {
+  userId Int    @id
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  code   String
 }
 
 // Portada del perfil: enlace a una imagen o GIF
