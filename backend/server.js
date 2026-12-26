@@ -251,8 +251,8 @@ app.get('/api/users', async (req, res) => {
       include: userInclude,
       orderBy: { createdAt: 'desc' }
     });
-    const [frames, covers] = await Promise.all([equippedFrames(), profileCovers()]);
-    res.json(users.map(u => ({ ...publicUser(u), frame: frames.get(u.id) || null, cover: covers.get(u.id) || null })));
+    const [frames, covers, countries] = await Promise.all([equippedFrames(), profileCovers(), userCountries()]);
+    res.json(users.map(u => ({ ...publicUser(u), frame: frames.get(u.id) || null, cover: covers.get(u.id) || null, country: countries.get(u.id) || null })));
   } catch (error) {
     console.error("Error al obtener usuarios:", error);
     res.status(500).json({ error: "Error al obtener la lista de usuarios" });
@@ -455,6 +455,7 @@ app.post('/api/users', async (req, res) => {
   const nickname = cleanText(req.body?.nickname, 32);
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   const genero = cleanText(req.body?.genero, 20);
+  const country = req.body?.country;
 
   if (!nickname || !password) {
     return res.status(400).json({ error: "Nickname y contraseña obligatorios" });
@@ -465,6 +466,8 @@ app.post('/api/users', async (req, res) => {
   if (nickname.toLowerCase() === ADMIN_USER || nickname.toLowerCase() === 'admin') {
     return res.status(400).json({ error: "Ese nickname está reservado" });
   }
+
+  if (country && !COUNTRY_IDS.has(country)) return res.status(400).json({ error: "Ese país no está en la lista" });
 
   try {
     const exists = await prisma.user.findFirst({
@@ -486,6 +489,8 @@ app.post('/api/users', async (req, res) => {
       },
       include: userInclude
     });
+    // Si el país no se pudo guardar, la cuenta ya existe igual: se elige luego en el perfil
+    if (country) await saveCountry(newUser.id, country).catch(error => console.error('No se pudo guardar el país:', error.message));
     const token = signToken({ sub: newUser.id });
     res.status(201).json({ ...publicUser(newUser), token });
   } catch (error) {
@@ -565,6 +570,10 @@ app.put('/api/users/:id', authenticate, requireSelfOrPrivileged, async (req, res
   if (cover && !isValidCover(cover)) {
     return res.status(400).json({ error: "El enlace de la portada no es válido: debe empezar con https://" });
   }
+  const country = req.body?.country; // undefined = no cambia, vacío = se quita
+  if (country && !COUNTRY_IDS.has(country)) {
+    return res.status(400).json({ error: "Ese país no está en la lista" });
+  }
   if (password !== undefined && password !== null && String(password).trim() !== '') {
     if (String(password).length < 4 || String(password).length > 72) {
       return res.status(400).json({ error: "La contraseña debe tener entre 4 y 72 caracteres" });
@@ -588,6 +597,7 @@ app.put('/api/users/:id', authenticate, requireSelfOrPrivileged, async (req, res
       include: userInclude
     });
     if (cover !== undefined) await saveCover(updatedUser.id, cover);
+    if (country !== undefined) await saveCountry(updatedUser.id, country);
     res.json(publicUser(updatedUser));
   } catch (error) {
     console.error("Error al actualizar perfil por ID:", error);
@@ -1242,6 +1252,31 @@ async function saveCover(userId, url) {
     ON CONFLICT ("userId") DO UPDATE SET "url" = EXCLUDED."url"`;
 }
 
+// País de cada jugador, en su propia tabla (los nombres y banderas están en frontend/paises.js)
+const COUNTRY_IDS = new Set([
+  'ar', 'au', 'be', 'bo', 'br', 'bz', 'ca', 'ch', 'cl', 'cn', 'co', 'cr', 'cu', 'de', 'do',
+  'ec', 'es', 'fr', 'gb', 'gt', 'gy', 'hn', 'ht', 'id', 'it', 'jm', 'jp', 'kr', 'mx', 'my',
+  'ni', 'nl', 'pa', 'pe', 'ph', 'pr', 'pt', 'py', 'se', 'sr', 'sv', 'th', 'tt', 'us', 'uy',
+  've', 'vn'
+]);
+
+async function userCountries() {
+  try {
+    const rows = await prisma.$queryRaw`SELECT "userId", "code" FROM "UserCountry"`;
+    return new Map(rows.map(r => [Number(r.userId), r.code]));
+  } catch (error) {
+    console.error('No se pudieron leer los países:', error.message);
+    return new Map();
+  }
+}
+
+async function saveCountry(userId, code) {
+  if (!code) await prisma.$executeRaw`DELETE FROM "UserCountry" WHERE "userId" = ${userId}::int`;
+  else await prisma.$executeRaw`
+    INSERT INTO "UserCountry" ("userId", "code") VALUES (${userId}::int, ${code}::text)
+    ON CONFLICT ("userId") DO UPDATE SET "code" = EXCLUDED."code"`;
+}
+
 async function shopState(userId) {
   const [wallet] = await prisma.$queryRaw`SELECT "points", "frame" FROM "Wallet" WHERE "userId" = ${userId}::int`;
   const owned = await prisma.$queryRaw`SELECT "frame" FROM "UserFrame" WHERE "userId" = ${userId}::int ORDER BY "createdAt"`;
@@ -1436,6 +1471,12 @@ async function ensureDatabase() {
       "url" TEXT NOT NULL,
       CONSTRAINT "UserCover_pkey" PRIMARY KEY ("userId"),
       CONSTRAINT "UserCover_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE)`,
+    // País del jugador
+    `CREATE TABLE IF NOT EXISTS "UserCountry" (
+      "userId" INTEGER NOT NULL,
+      "code" TEXT NOT NULL,
+      CONSTRAINT "UserCountry_pkey" PRIMARY KEY ("userId"),
+      CONSTRAINT "UserCountry_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE)`,
     // Limpieza: la versión anterior guardaba el en vivo como "familias" falsas
     `DELETE FROM "Clan" WHERE left("name", 8) = '__LIVE__'`,
     `DO $$ BEGIN

@@ -2938,3 +2938,15 @@ tbody tr:hover { background-color: rgba(255, 122, 74, 0.08); }
 .sec-song { color: var(--gold-2); }
 .ev-share { margin: 0.9rem 0 0; }
 .ev-share .ev-info { min-width: 0; overflow-wrap: anywhere; }
+
+/* Bandera del país junto al nombre */
+img.bandera {
+    display: inline-block; flex: none; width: 1.34em !important; height: 1em !important; margin: 0 0.4em 0 0;
+    vertical-align: -0.12em; object-fit: cover; border: 0 !important; border-radius: 2px !important; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+.pais-bandera { position: absolute; left: 0.9rem; top: 0; height: 100%; display: flex; align-items: center; pointer-events: none; color: var(--gold-2); }
+.pais-bandera img.bandera { margin: 0; }
+@media (max-width: 640px) {
+    /* La bandera y el inicio del nombre van en la misma línea */
+    .sw-side .bk-name:has(.bandera) { word-break: break-all; }
+}
