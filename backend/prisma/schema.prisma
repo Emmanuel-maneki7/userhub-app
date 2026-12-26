@@ -161,3 +161,13 @@ model Event {
   updatedAt DateTime @updatedAt
   createdAt DateTime @default(now())
 }
+
+// Mensajes ya enviados a Discord (para corregirlos en vez de repetirlos)
+model DiscordNote {
+  eventId    String
+  key        String
+  text       String
+  messageIds String @default("")
+
+  @@id([eventId, key])
+}

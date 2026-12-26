@@ -5,9 +5,11 @@ const cors = require('cors');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { PrismaClient } = require('@prisma/client');
+const { createDiscord } = require('./discord');
 
 const app = express();
 const prisma = new PrismaClient();
+const discord = createDiscord(prisma); // avisos en Discord (ver discord.js)
 const PORT = process.env.PORT || 3000;
 
 // =====================================================================
@@ -1164,6 +1166,7 @@ app.post('/api/events/active', ...staff, oneAtATime(async (req, res) => {
     if (existing) await prisma.event.update({ where: { id: existing.rowId }, data: { data } });
     else await prisma.event.create({ data: { data } });
     await syncHistory(eventData, current);
+    discord.eventSaved(eventData);
     res.json(eventData);
   } catch (error) {
     console.error("Error al guardar evento:", error);
@@ -1477,6 +1480,13 @@ async function ensureDatabase() {
       "code" TEXT NOT NULL,
       CONSTRAINT "UserCountry_pkey" PRIMARY KEY ("userId"),
       CONSTRAINT "UserCountry_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE)`,
+    // Mensajes ya enviados a Discord, para corregirlos en vez de repetirlos
+    `CREATE TABLE IF NOT EXISTS "DiscordNote" (
+      "eventId" TEXT NOT NULL,
+      "key" TEXT NOT NULL,
+      "text" TEXT NOT NULL,
+      "messageIds" TEXT NOT NULL DEFAULT '',
+      CONSTRAINT "DiscordNote_pkey" PRIMARY KEY ("eventId", "key"))`,
     // Limpieza: la versión anterior guardaba el en vivo como "familias" falsas
     `DELETE FROM "Clan" WHERE left("name", 8) = '__LIVE__'`,
     `DO $$ BEGIN
