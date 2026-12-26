@@ -396,6 +396,46 @@ app.get('/api/events/active/:id', async (req, res) => {
   }
 });
 
+// ----- Vista previa de un link de torneo en WhatsApp, Discord, Facebook...
+// Vercel manda aquí solo a los robots que arman la tarjeta (ver frontend/vercel.json).
+const SITE_URL = (process.env.SITE_URL || 'https://userhub-app-frontend.vercel.app').replace(/\/+$/, '');
+const escapeAttr = (s) => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+// Mismo formato de link que frontend/rutas.js
+function eventIdFromSegment(seg) {
+  const cut = seg.indexOf('~');
+  if (cut >= 0) return seg.slice(cut + 1);
+  const code = seg.split('-').pop();
+  return /^[0-9a-z]{7,9}$/.test(code) ? 'evt-' + parseInt(code, 36) : seg;
+}
+
+async function shareInfo(id) {
+  const active = (await activeEventRows()).find(r => String(r.data.id) === id);
+  const past = active ? null : await prisma.eventHistory.findUnique({ where: { eventId: id } });
+  const evt = active ? active.data : (past && { ...JSON.parse(past.data), status: 'FINISHED' });
+  if (!evt) return null;
+  const { title, status, players, champion } = eventSummary(evt);
+  const state = champion ? `Ganador: ${champion}` : status === 'SETUP' ? 'En inscripción' : status === 'FINISHED' ? 'Finalizado' : 'En vivo';
+  return { title, text: `${state}. ${players} ${players === 1 ? 'jugador' : 'jugadores'}. Mira los versus y resultados.` };
+}
+
+app.get('/share/torneos/:torneo', async (req, res) => {
+  let info = null;
+  try {
+    info = await shareInfo(eventIdFromSegment(req.params.torneo));
+  } catch (error) {
+    console.error('Error en la vista previa del torneo:', error);
+  }
+  const title = escapeAttr(info ? info.title : 'Audition World Class LATAM');
+  const text = escapeAttr(info ? info.text : 'Ranking oficial, tablas de Tiers y torneos en vivo.');
+  const url = escapeAttr(`${SITE_URL}/torneos/${encodeURIComponent(req.params.torneo)}`);
+  res.set('Cache-Control', 'no-store').type('html').send(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${title}</title>
+<meta property="og:type" content="website"><meta property="og:site_name" content="Audition World Class LATAM">
+<meta property="og:title" content="${title}"><meta property="og:description" content="${text}">
+<meta property="og:url" content="${url}"><meta property="og:image" content="${escapeAttr(SITE_URL)}/logo.jpg">
+</head><body><a href="${url}">${title}</a></body></html>`);
+});
+
 // GET: El torneo con el último cambio (lo usan las páginas que siguen abiertas con la versión anterior)
 app.get('/api/events/active', async (req, res) => {
   try {

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/torneos/:torneo/:parte*",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Discordbot|Twitterbot|TelegramBot|Slackbot).*"
+        }
+      ],
+      "destination": "https://userhub-app.onrender.com/share/torneos/:torneo"
+    },
+    { "source": "/((?!.*\\.).*)", "destination": "/index.html" }
+  ]
+}

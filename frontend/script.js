@@ -323,6 +323,7 @@ function refreshTournamentViews() {
     renderTournamentAdmin();
     renderUserEventsView(true);
     syncTournamentSetupUI();
+    syncUrl();
 }
 
 // Rellena una lista del formulario cuando cambia en el torneo (sin borrar lo que se esté escribiendo)
@@ -647,10 +648,12 @@ async function fetchEventList() {
     const list = await fetchJson('/events/active/list');
     multiEvents = !list.missing;
     if (multiEvents) {
+        eventListLoaded = true;
         state.activeEvents = Array.isArray(list.data) ? list.data : [];
         return null;
     }
     const only = (await fetchJson('/events/active')).data;
+    eventListLoaded = true;
     state.activeEvents = isValidEvent(only) ? [{ ...summarizeEvent(only), rev: only._rev }] : [];
     return only;
 }
@@ -676,7 +679,7 @@ async function fetchActiveEventFromDB() {
         if (outdated()) return;
 
         // Con un solo torneo se entra directo, sin tener que elegir
-        if (!openEventId && !creatingEvent && autoOpenEvent) {
+        if (!openEventId && !creatingEvent && autoOpenEvent && !linkEventId) {
             const options = visibleEvents();
             if (options.length === 1) openEventId = options[0].id;
         }
@@ -740,6 +743,13 @@ async function openTournament(id) {
     if (!await leaveOpenEvent()) return;
     creatingEvent = false;
     openEventId = id;
+    if (isViewOpen('view-events')) {
+        linkEventId = id;
+        eventSection = null;
+        syncUrl(false);
+    } else {
+        history.pushState(null, '', eventPath(id, 'view-tournaments'));
+    }
     renderEventLobby();
     await fetchActiveEventFromDB();
     if (openEventId === id && !state.activeEvent) showToast('No se pudo abrir el torneo. Inténtalo de nuevo.', 'error');
@@ -750,6 +760,7 @@ async function openTournament(id) {
 async function startCreatingEvent() {
     if (creatingEvent || !await leaveOpenEvent()) return;
     creatingEvent = true;
+    if (isViewOpen('view-tournaments')) syncUrl(false);
     ['event-title-input', 'direct-title-input', 'score-title-input'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
@@ -766,18 +777,18 @@ function eventStatusText(e) {
     return 'En PlayOffs';
 }
 
-function eventCardsHTML(list) {
+function eventCardsHTML(list, view = 'view-events') {
     const kinds = { SWISS: ['ph-trophy', 'Torneo suizo'], DIRECT: ['ph-lightning', 'Play Off Directo'], SCORE: ['ph-list-numbers', 'Por puntaje'] };
     return list.map(e => {
         const [icon, kind] = kinds[e.type] || kinds.SWISS;
         const open = e.id === openEventId;
         return `
-            <button type="button" class="ev-card ${open ? 'open' : ''}" ${open ? 'aria-current="true"' : ''} onclick="openTournament('${escapeHtml(e.id)}')">
+            <a href="${escapeHtml(eventPath(e.id, view))}" data-ir="torneo" data-id="${escapeHtml(e.id)}" class="ev-card ${open ? 'open' : ''}" ${open ? 'aria-current="true"' : ''}>
                 <span class="ev-kind"><i class="ph-bold ${icon}"></i> ${kind}</span>
                 <b class="ev-title">${escapeHtml(e.title)}</b>
                 <span class="ev-info">${escapeHtml(eventStatusText(e))}, ${e.players} ${e.players === 1 ? 'jugador' : 'jugadores'}</span>
                 <span class="ev-go">${open ? 'Abierto' : 'Entrar'}</span>
-            </button>`;
+            </a>`;
     }).join('');
 }
 
@@ -794,14 +805,20 @@ function renderEventLobby() {
         admin.innerHTML = list.length === 0 ? '' : `
             <h3 class="ev-head">Torneos en curso</h3>
             <div class="ev-cards">
-                ${eventCardsHTML(list)}
+                ${eventCardsHTML(list, 'view-tournaments')}
                 ${multiEvents ? `
                     <button type="button" class="ev-card ev-new ${mode === 'create' ? 'open' : ''}" onclick="startCreatingEvent()">
                         <i class="ph-bold ph-plus"></i>
                         <b class="ev-title">Crear torneo</b>
                     </button>` : ''}
             </div>
-            ${mode === 'pick' ? '<p class="ev-hint">Elige a cuál quieres entrar o crea uno nuevo.</p>' : ''}`;
+            ${mode === 'pick' ? '<p class="ev-hint">Elige a cuál quieres entrar o crea uno nuevo.</p>' : ''}
+            ${mode === 'open' ? `
+                <div class="sec-bar ev-share">
+                    <p class="ev-info">Link para los jugadores${state.activeEvent.status === 'SETUP' ? ' (verán los versus cuando empiece)' : ''}:
+                        <b>${escapeHtml(location.host + eventPath(state.activeEvent.id))}</b></p>
+                    ${copyLinkButton(state.activeEvent.id)}
+                </div>` : ''}`;
     }
     const pub = document.getElementById('events-lobby');
     if (pub) {
@@ -864,7 +881,7 @@ async function fetchGlobalConfig() {
 
         if (historyRes.ok) {
             const list = await historyRes.json();
-            if (Array.isArray(list)) state.eventHistory = list;
+            if (Array.isArray(list)) { state.eventHistory = list; historyLoaded = true; }
         }
 
         if (clansRes.ok) {
@@ -898,16 +915,31 @@ async function fetchGlobalConfig() {
     }
 }
 
-function navigateTo(viewId) {
+// keepLink = true cuando se abre un link que ya eligió torneo o sección (ver rutas.js)
+function navigateTo(viewId, keepLink = false) {
     const isPrivileged = isPrivilegedUser();
+    const wanted = routing ? location.pathname : VIEW_PATHS[viewId];
+    if (!keepLink) {
+        linkEventId = eventSection = adminSection = pendingTab = null;
+        linkSegment = '';
+    }
+
+    const needsAccount = ['view-admin', 'view-tournaments', 'view-profile-card', 'view-profile-edit'].includes(viewId);
+    if (needsAccount && !state.currentUser) {
+        viewId = 'view-login';
+        returnPath = wanted;
+    } else if (viewId === 'view-login' && !/^\/(iniciar-sesion|registro)/.test(location.pathname)) {
+        returnPath = location.pathname;
+    } else if (viewId !== 'view-login' && viewId !== 'view-register') {
+        returnPath = null;
+    }
 
     if ((viewId === 'view-admin' || viewId === 'view-tournaments') && !isPrivileged) {
-        const requestedView = viewId;
         viewId = 'view-home';
         if (state.currentUser && state.currentUser.id) {
             // Puede que el admin te haya dado el rol hace poco: se pregunta al servidor y se reintenta
             fetchUsers().then(() => {
-                if (isPrivilegedUser()) navigateTo(requestedView);
+                if (isPrivilegedUser()) goPath(wanted, true);
                 else showToast(`Tu cuenta es "${state.currentUser ? (state.currentUser.role || 'USER') : 'USER'}" según el servidor. Pídele al admin que te asigne el rol de Moderador y confirma que se guardó.`, 'warning');
             });
         }
@@ -926,6 +958,7 @@ function navigateTo(viewId) {
         window.scrollTo(0, 0);
     }
 
+    syncUrl(false);
     renderNavActions();
     if (viewId !== 'view-live') {
         const liveBox = document.getElementById('live-view-container');
@@ -936,16 +969,26 @@ function navigateTo(viewId) {
         refreshLiveOnly().then(() => renderLiveView());
     }
     if (viewId === 'view-home') Promise.all([fetchUsers(), fetchActiveEventFromDB()]).then(() => { renderPublicTiers(); renderHomeStats(); });
-    if (viewId === 'view-tiers') fetchUsers().then(() => renderPublicTiers());
+    if (viewId === 'view-tiers') { renderPublicTiers(); fetchUsers().then(() => { renderPublicTiers(); syncUrl(); }); }
+    if (viewId === 'view-admin') renderAdminSections();
     if (viewId === 'view-admin') fetchUsers().then(() => renderAdminPanel());
-    if (viewId === 'view-tournaments') Promise.all([fetchUsers(), fetchActiveEventFromDB()]).then(() => {
+    let loading = null;
+    if (viewId === 'view-tournaments') loading = Promise.all([fetchUsers(), fetchActiveEventFromDB()]).then(() => {
         renderTournamentAdmin();
         syncTournamentSetupUI();
+        syncUrl();
     });
-    if (viewId === 'view-events') renderUserEventsView();
+    if (viewId === 'view-events') {
+        if (linkEventId) renderUserEventsView(true);
+        loading = Promise.all([linkEventId ? fetchUsers() : null, fetchActiveEventFromDB()]).then(() => {
+            renderUserEventsView(true);
+            syncUrl();
+        });
+    }
     if (viewId === 'view-event-history') { renderEventHistory(); fetchUsers().then(() => renderEventHistory()); }
     if (viewId === 'view-profile-card') { renderProfileCard(); Promise.all([fetchUsers(), loadShop()]).then(() => renderProfileCard()); }
     if (viewId === 'view-profile-edit') fillProfileEditForm();
+    return loading;
 }
 
 // Vista visible ahora mismo (para marcar el enlace activo de la barra)
@@ -956,9 +999,9 @@ function currentViewId() {
 
 function navLinkHTML(view, icon, label, extraClass = '') {
     const active = currentViewId() === view ? ' active' : '';
-    return `<button type="button" onclick="navigateTo('${view}')" class="nav-link${active}${extraClass ? ' ' + extraClass : ''}" title="${label}">
+    return `<a href="${VIEW_PATHS[view]}" data-ir="" class="nav-link${active}${extraClass ? ' ' + extraClass : ''}" title="${label}">
                 <i class="ph-bold ${icon}"></i><span>${label}</span>
-            </button>`;
+            </a>`;
 }
 
 function renderNavActions() {
@@ -981,10 +1024,10 @@ function renderNavActions() {
                 ${navLinkHTML('view-admin', 'ph-shield-check', 'Admin')}
             ` : ''}
             <span class="nav-sep" aria-hidden="true"></span>
-            <button type="button" onclick="navigateTo('view-profile-card')" class="nav-user${profileActive}" title="Mi perfil">
+            <a href="/perfil" data-ir="" class="nav-user${profileActive}" title="Mi perfil">
                 ${framedAvatar(frameOf(cu.id), cu.avatar || 'https://i.imgur.com/6VBx3io.png', 30, `<img src="${escapeHtml(cu.avatar || 'https://i.imgur.com/6VBx3io.png')}" onerror="this.src='https://i.imgur.com/6VBx3io.png'" alt="">`)}
                 <span class="nav-user-name">${escapeHtml(cu.nickname)}</span>${roleChipHTML()}
-            </button>
+            </a>
             <button type="button" onclick="handleLogout()" class="nav-link nav-logout" title="Cerrar sesión" aria-label="Cerrar sesión">
                 <i class="ph-bold ph-sign-out"></i><span class="sr-label">Salir</span>
             </button>
@@ -1322,7 +1365,7 @@ async function refreshEverything() {
     if (isViewOpen('view-event-history')) renderEventHistory();
     if (isViewOpen('view-live')) renderLiveView();
     if (JSON.stringify(state.activeEvents) !== listBefore) renderEventLobby();
-    if (isViewOpen('view-events') && eventChanged) renderUserEventsView(true);
+    if (isViewOpen('view-events') && (eventChanged || (linkEventId && !state.activeEvent))) renderUserEventsView(true);
     if (eventChanged) tournamentViewStale = true;
     refreshStaleTournament();
     if (isViewOpen('view-admin') && !isEditingIn('view-admin')) renderAdminPanel();
@@ -1330,6 +1373,7 @@ async function refreshEverything() {
         await loadShop();
         renderProfileCard();
     }
+    syncUrl();
 }
 
 async function syncTick() {
@@ -1718,6 +1762,7 @@ async function deleteHistoryEvent(index) {
 
     state.eventHistory = state.eventHistory.filter(e => e !== evt);
     renderEventHistory();
+    if (isViewOpen('view-events')) renderUserEventsView(true);
     alert("Torneo eliminado del historial.");
 }
 
@@ -5001,12 +5046,24 @@ async function renderUserEventsView(skipFetch = false) {
     const container = document.getElementById('user-events-view-container');
     if (!container) return;
 
+    if (isViewOpen('view-events') && !linkEventId && state.activeEvent) linkEventId = state.activeEvent.id;
+    if (linkEventId && (!state.activeEvent || state.activeEvent.id !== linkEventId)) {
+        container.innerHTML = linkedEventHTML();
+        return;
+    }
+
     if (!state.activeEvent && visibleEvents().length > 0) {
         container.innerHTML = ''; // la lista de arriba permite elegir
         return;
     }
 
-    if (!state.activeEvent || state.activeEvent.status === 'SETUP') {
+    if (state.activeEvent && state.activeEvent.status === 'SETUP') {
+        container.innerHTML = `<div class="sec-bar">${copyLinkButton(state.activeEvent.id)}</div>`
+            + emptyStateHTML('ph-hourglass', escapeHtml(state.activeEvent.title), 'Este torneo aún está en inscripción. Los versus aparecerán aquí cuando empiece, sin recargar la página.');
+        return;
+    }
+
+    if (!state.activeEvent) {
         container.innerHTML = `
             <div class="bg-wine-950/60 border border-wine-900 rounded-2xl p-12 text-center space-y-4">
                 <div class="w-16 h-16 rounded-2xl bg-wine-900/50 border border-wine-700/50 text-wine-400 flex items-center justify-center mx-auto">
@@ -5025,14 +5082,15 @@ async function renderUserEventsView(skipFetch = false) {
     }
 
     const evt = state.activeEvent;
+    if (!isSwissEvent(evt)) eventSection = null;
     if (evt.type === 'DIRECT') {
-        container.innerHTML = renderDirectUserHTML(evt);
+        container.innerHTML = eventBarHTML(evt) + renderDirectUserHTML(evt);
         markFreshWins('user-events-view-container');
     maybeCelebrate(evt);
         return;
     }
     if (evt.type === 'SCORE') {
-        container.innerHTML = renderScoreUserHTML(evt);
+        container.innerHTML = eventBarHTML(evt) + renderScoreUserHTML(evt);
         const cur = evt.scoreRounds[evt.currentRound - 1];
         if (cur && evt.status === 'PLAYING') {
             spinSongIfChanged('user-events-view-container', scoreSongKey(evt, cur), cur.song);
@@ -5041,9 +5099,19 @@ async function renderUserEventsView(skipFetch = false) {
     maybeCelebrate(evt);
         return;
     }
+    if (eventSection) {
+        container.innerHTML = `${eventBarHTML(evt)}
+            <div class="bg-wine-950/80 border border-wine-900 rounded-2xl p-6 shadow-2xl space-y-6">
+                <h3 class="text-2xl font-black text-white">${escapeHtml(evt.title)}</h3>
+                ${swissSectionHTML(evt)}
+            </div>`;
+        markFreshWins('user-events-view-container');
+        maybeCelebrate(evt);
+        return;
+    }
     const currentSwissRound = (evt.status === 'SWISS' && evt.swissRounds.length > 0) ? evt.swissRounds[evt.currentRound - 1] : null;
 
-    container.innerHTML = `
+    container.innerHTML = eventBarHTML(evt) + `
         <div class="bg-wine-950/80 border border-wine-900 rounded-2xl p-6 shadow-2xl space-y-6">
             <div class="flex items-center justify-between border-b border-wine-900 pb-4">
                 <div>
@@ -5139,6 +5207,62 @@ function legacyPlayoffsToBracket(po) {
     return { legacy: true, hasLower: false, upper, lower: [], gf: null, champion: po.champion };
 }
 
+// Tarjeta de un torneo finalizado (Historial y link del torneo)
+const historyCardHTML = (evt, idx) => `
+    <div class="bg-wine-950/60 border border-wine-900 rounded-2xl p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-wine-900 pb-3">
+            <div class="flex flex-wrap items-center gap-2">
+                <h3 class="text-xl font-bold text-white">${evt.id ? `<a href="${escapeHtml(eventPath(evt.id))}" data-ir="" class="hover:underline">${escapeHtml(evt.title)}</a>` : escapeHtml(evt.title)}</h3>
+                <span class="text-xs px-3 py-1 rounded-full bg-green-950 text-green-400 border border-green-800">Finalizado</span>
+                ${evt.type === 'DIRECT' ? `<span class="text-xs px-3 py-1 rounded-full bg-amber-950 text-amber-300 border border-amber-800/60">Play Off Directo${evt.hasLower ? ' · Lower Bracket' : ''}</span>` : ''}
+                ${evt.type === 'SCORE' ? `<span class="text-xs px-3 py-1 rounded-full bg-amber-950 text-amber-300 border border-amber-800/60">Formato por Puntaje${evt.mode === 'BEATUP' ? ' · Beat Up' : ''} · ${(evt.scoreRounds || []).length} rondas</span>` : ''}
+            </div>
+            <div class="flex flex-wrap justify-end gap-2">
+            ${evt.id ? copyLinkButton(evt.id) : ''}
+            ${isPrivilegedUser() ? `<button onclick="deleteHistoryEvent(${idx})" class="px-3 py-1.5 bg-red-950/60 hover:bg-red-900/80 text-red-400 border border-red-800/60 rounded-xl text-xs font-semibold transition-all flex items-center space-x-1">
+                <i class="ph-bold ph-trash"></i>
+                <span>Eliminar Registro</span>
+            </button>` : ''}
+            </div>
+        </div>
+
+        ${evt.type === 'SCORE' ? scoreHistoryHTML(evt) : (evt.type === 'DIRECT' ? `
+            <div>
+                <h4 class="text-xs font-bold text-wine-300 uppercase mb-2">Bracket</h4>
+                ${renderDirectBracketHTML(evt, false)}
+            </div>
+        ` : `
+            <div>
+                <h4 class="text-xs font-bold text-wine-300 uppercase mb-2">Tabla de Posiciones Final</h4>
+                <div class="bg-[#0c0c0e] p-3 rounded-xl border border-wine-900">
+                    <div class="flex flex-wrap gap-4 text-xs">
+                        ${(evt.leaderboard || []).map((item, pIdx) => `
+                            <span class="text-slate-300">
+                                <b class="text-amber-400">#${pIdx + 1}</b> ${escapeHtml(item.participant.name)} (${item.points} pts)
+                            </span>
+                        `).join(' • ')}
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <h4 class="text-xs font-bold text-wine-300 uppercase mb-2">PlayOffs Bracket</h4>
+                ${renderPlayoffsBracketHTML(evt, false)}
+            </div>
+        `)}
+    </div>
+`;
+
+// Si un registro está dañado, se muestra un aviso en su lugar y los demás siguen viéndose
+function safeHistoryCard(evt, idx) {
+    try {
+        return historyCardHTML(evt, idx);
+    } catch (err) {
+        console.error('No se pudo mostrar un torneo del historial:', evt, err);
+        return `<div class="bg-wine-950/60 border border-wine-900 rounded-2xl p-6"><b>${escapeHtml(evt && evt.title)}</b><p class="ev-info">No se pudo mostrar el detalle de este torneo.</p></div>`;
+    }
+}
+
 function renderEventHistory() {
     const container = document.getElementById('history-events-container');
     if (!container) return;
@@ -5148,56 +5272,7 @@ function renderEventHistory() {
         return;
     }
 
-    const card = (evt, idx) => `
-        <div class="bg-wine-950/60 border border-wine-900 rounded-2xl p-6 space-y-4">
-            <div class="flex items-center justify-between border-b border-wine-900 pb-3">
-                <div class="flex flex-wrap items-center gap-2">
-                    <h3 class="text-xl font-bold text-white">${escapeHtml(evt.title)}</h3>
-                    <span class="text-xs px-3 py-1 rounded-full bg-green-950 text-green-400 border border-green-800">Finalizado</span>
-                    ${evt.type === 'DIRECT' ? `<span class="text-xs px-3 py-1 rounded-full bg-amber-950 text-amber-300 border border-amber-800/60">Play Off Directo${evt.hasLower ? ' · Lower Bracket' : ''}</span>` : ''}
-                    ${evt.type === 'SCORE' ? `<span class="text-xs px-3 py-1 rounded-full bg-amber-950 text-amber-300 border border-amber-800/60">Formato por Puntaje${evt.mode === 'BEATUP' ? ' · Beat Up' : ''} · ${(evt.scoreRounds || []).length} rondas</span>` : ''}
-                </div>
-                ${isPrivilegedUser() ? `<button onclick="deleteHistoryEvent(${idx})" class="px-3 py-1.5 bg-red-950/60 hover:bg-red-900/80 text-red-400 border border-red-800/60 rounded-xl text-xs font-semibold transition-all flex items-center space-x-1">
-                    <i class="ph-bold ph-trash"></i>
-                    <span>Eliminar Registro</span>
-                </button>` : ''}
-            </div>
-
-            ${evt.type === 'SCORE' ? scoreHistoryHTML(evt) : (evt.type === 'DIRECT' ? `
-                <div>
-                    <h4 class="text-xs font-bold text-wine-300 uppercase mb-2">Bracket</h4>
-                    ${renderDirectBracketHTML(evt, false)}
-                </div>
-            ` : `
-                <div>
-                    <h4 class="text-xs font-bold text-wine-300 uppercase mb-2">Tabla de Posiciones Final</h4>
-                    <div class="bg-[#0c0c0e] p-3 rounded-xl border border-wine-900">
-                        <div class="flex flex-wrap gap-4 text-xs">
-                            ${(evt.leaderboard || []).map((item, pIdx) => `
-                                <span class="text-slate-300">
-                                    <b class="text-amber-400">#${pIdx + 1}</b> ${escapeHtml(item.participant.name)} (${item.points} pts)
-                                </span>
-                            `).join(' • ')}
-                        </div>
-                    </div>
-                </div>
-
-                <div>
-                    <h4 class="text-xs font-bold text-wine-300 uppercase mb-2">PlayOffs Bracket</h4>
-                    ${renderPlayoffsBracketHTML(evt, false)}
-                </div>
-            `)}
-        </div>
-    `;
-    // Si un registro está dañado, se muestra un aviso en su lugar y los demás siguen viéndose
-    container.innerHTML = state.eventHistory.map((evt, idx) => {
-        try {
-            return card(evt, idx);
-        } catch (err) {
-            console.error('No se pudo mostrar un torneo del historial:', evt, err);
-            return `<div class="bg-wine-950/60 border border-wine-900 rounded-2xl p-6"><b>${escapeHtml(evt && evt.title)}</b><p class="ev-info">No se pudo mostrar el detalle de este torneo.</p></div>`;
-        }
-    }).join('');
+    container.innerHTML = state.eventHistory.map(safeHistoryCard).join('');
 }
 
 // FUNCIONES DE USUARIOS Y PERFILES
@@ -5304,13 +5379,13 @@ async function handleLogin(e) {
 
     if (isMainAdmin) {
         alert("Sesión iniciada como Administrador.");
-        navigateTo('view-admin');
+        afterLogin('view-admin');
         return;
     }
 
     await fetchUsers();
     alert(`¡Bienvenido de nuevo, ${state.currentUser.nickname}!${currentRoleKey() === 'MODERATOR' ? ' Sesión de Moderador: tienes acceso a Control de Torneos y Panel Admin.' : ''}`);
-    navigateTo('view-home');
+    afterLogin('view-home');
 }
 
 function handleLogout() {
@@ -6310,6 +6385,7 @@ function setActiveTab(tabId) {
     activeTabId = tabId;
     renderTabsNavigation();
     renderPublicTiers();
+    syncUrl(false);
 }
 
 // ===== TIERS: vista, filtros, podio y cambios de posición =====
@@ -6525,6 +6601,7 @@ function renderTierListBlock(tier, total, visible, delta) {
 }
 
 function renderPublicTiers() {
+    resolvePendingTab();
     renderTabsNavigation();
     updateTiersToolbar();
     const container = document.getElementById('public-tiers-container');
@@ -6973,10 +7050,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     fetchUsers().then(() => { renderPublicTiers(); renderHomeStats(); });
     resumeUnsavedEvent();
+    applyRoute(); // abre la sección o el torneo que diga el link
     fetchActiveEventFromDB().then(() => {
         renderHomeStats();
     });
-    navigateTo('view-home');
     startCarouselTimer();
 
     // TIEMPO REAL: cada 4 s se pregunta al servidor si algo cambió (/api/sync).
