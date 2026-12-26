@@ -7,14 +7,21 @@
     <meta name="description" content="Ranking oficial, tablas de Tiers y torneos en vivo de Audition World Class LATAM.">
 
     <!-- PWA: instalable como app en el móvil -->
-    <link rel="manifest" href="manifest.json">
-    <link rel="icon" href="logo.jpg">
-    <link rel="apple-touch-icon" href="logo.jpg">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="/logo.jpg">
+    <link rel="apple-touch-icon" href="/logo.jpg">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="AWC LATAM">
     <title>AUDITION WORLD CLASS LATAM - Ranking & Torneos</title>
+    <!-- Vista previa al compartir (la de cada torneo la arma el servidor: /share/torneos) -->
+    <meta property="og:site_name" content="Audition World Class LATAM">
+    <meta property="og:title" content="Audition World Class LATAM">
+    <meta property="og:description" content="Ranking oficial, tablas de Tiers y torneos en vivo.">
+    <meta property="og:image" content="https://userhub-app-frontend.vercel.app/logo.jpg">
+    <!-- Al entrar por un link no se muestra la portada mientras carga -->
+    <script>if (location.pathname !== '/') document.documentElement.classList.add('abriendo-link');</script>
 
     <!-- Fuentes redondeadas tipo burbuja: Nunito (texto) + Fredoka (títulos) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -74,8 +81,8 @@
     <style id="toast-styles"></style>
 
     <!-- ARCHIVO DE ESTILOS EXTERNO -->
-    <link rel="stylesheet" href="style.css?v=2026122408">
-    <link rel="stylesheet" href="marcos.css?v=2026122408">
+    <link rel="stylesheet" href="/style.css?v=2026122501">
+    <link rel="stylesheet" href="/marcos.css?v=2026122408">
 </head>
 <body class="bg-[#0d090a] text-zinc-100 min-h-screen flex flex-col font-sans selection:bg-wine-600 selection:text-white">
 
@@ -83,7 +90,7 @@
     <header class="site-header">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-4">
             <button type="button" class="brand" onclick="navigateTo('view-home')" aria-label="Ir al inicio">
-                <img src="logo.jpg" alt="" class="brand-logo">
+                <img src="/logo.jpg" alt="" class="brand-logo">
                 <span class="brand-text">
                     <span class="brand-name">AWC LATAM</span>
                     <span class="brand-sub">Audition World Class</span>
@@ -158,10 +165,10 @@
                             <div class="carousel relative w-full max-w-sm sm:max-w-md lg:max-w-none mx-auto rounded-2xl overflow-hidden border border-wine-900 bg-wine-950 group">
                                 <div id="carousel-slides" class="flex transition-transform duration-700 ease-in-out w-full aspect-[210/297] max-h-[75vh]">
                                     <div class="w-full h-full flex-shrink-0 flex items-center justify-center bg-[#0c0c0e]">
-                                        <img src="anuncio1.png" alt="Anuncio 1" class="h-full w-auto object-contain rounded-xl p-2" onerror="this.src='https://placehold.co/600x850/1c0a11/e6738c?text=Anuncio+1+A4'">
+                                        <img src="/anuncio1.png" alt="Anuncio 1" class="h-full w-auto object-contain rounded-xl p-2" onerror="this.src='https://placehold.co/600x850/1c0a11/e6738c?text=Anuncio+1+A4'">
                                     </div>
                                     <div class="w-full h-full flex-shrink-0 flex items-center justify-center bg-[#0c0c0e]">
-                                        <img src="anuncio2.png" alt="Anuncio 2" class="h-full w-auto object-contain rounded-xl p-2" onerror="this.src='https://placehold.co/600x850/1c0a11/e6738c?text=Anuncio+2+A4'">
+                                        <img src="/anuncio2.png" alt="Anuncio 2" class="h-full w-auto object-contain rounded-xl p-2" onerror="this.src='https://placehold.co/600x850/1c0a11/e6738c?text=Anuncio+2+A4'">
                                     </div>
                                 </div>
 
@@ -542,9 +549,10 @@
                     <p class="text-slate-400 text-sm">Gestión del sitio: pestañas, Tiers, etiquetas, familias y usuarios.</p>
                 </div>
             </div>
+            <nav id="admin-sections" class="sec-tabs" aria-label="Partes del panel"></nav>
 
             <!-- TRANSMISIÓN EN VIVO -->
-            <div class="bg-wine-950/60 border border-wine-900 rounded-2xl p-4 sm:p-6 shadow-2xl space-y-5">
+            <div data-parte="en-vivo" class="bg-wine-950/60 border border-wine-900 rounded-2xl p-4 sm:p-6 shadow-2xl space-y-5">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-wine-900 pb-4">
                     <h3 class="text-xl font-bold text-white flex items-center gap-2">
                         <i class="ph-bold ph-broadcast text-red-400"></i>
@@ -590,7 +598,7 @@
             </div>
 
             <!-- 7AU POINTS (admin y moderadores) -->
-            <div id="points-admin" class="hidden bg-wine-950/60 border border-wine-900 rounded-2xl p-4 sm:p-6 shadow-2xl space-y-5">
+            <div id="points-admin" data-parte="puntos" class="hidden bg-wine-950/60 border border-wine-900 rounded-2xl p-4 sm:p-6 shadow-2xl space-y-5">
                 <div>
                     <h3 class="text-xl font-bold text-white flex items-center gap-2">
                         <i class="ph-bold ph-coins text-amber-400"></i>
@@ -611,7 +619,7 @@
             </div>
 
             <!-- TABLA DE CONFIGURACIÓN ORIGINAL -->
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div data-parte="ajustes" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                 <!-- PESTAÑAS -->
                 <div class="bg-wine-950/60 border border-wine-900 rounded-2xl p-6 shadow-xl space-y-4">
                     <h3 class="text-lg font-bold text-slate-100 flex items-center gap-2 border-b border-wine-900 pb-3">
@@ -696,7 +704,7 @@
             </div>
 
             <!-- CUENTAS REGISTRADAS (protegida con clave) -->
-            <div class="bg-wine-950/60 border border-wine-900 rounded-2xl p-4 sm:p-6 space-y-4">
+            <div data-parte="cuentas" class="bg-wine-950/60 border border-wine-900 rounded-2xl p-4 sm:p-6 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-wine-900 pb-3">
                     <h3 class="text-lg font-bold text-slate-100 flex items-center gap-2">
                         <i class="ph-bold ph-lock-key text-wine-400"></i>
@@ -754,7 +762,7 @@
             </div>
 
             <!-- TABLA DE ASIGNACIÓN DE USUARIOS -->
-            <div class="bg-wine-950/60 border border-wine-900 rounded-2xl p-4 sm:p-6 shadow-2xl space-y-4">
+            <div data-parte="usuarios" class="bg-wine-950/60 border border-wine-900 rounded-2xl p-4 sm:p-6 shadow-2xl space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-wine-900 pb-3">
                     <h3 class="text-lg font-bold text-slate-100 flex items-center gap-2">
                         <i class="ph-bold ph-users text-wine-400"></i>
@@ -1289,8 +1297,9 @@
     <!-- PREVISUALIZACIÓN DE PERFIL FIJA (en móvil se muestra como panel inferior al tocar un nickname) -->
     <div id="user-hover-card" role="tooltip"></div>
 
-    <script src="marcos.js?v=2026122408"></script>
-    <script src="script.js?v=2026122408"></script>
+    <script src="/marcos.js?v=2026122408"></script>
+    <script src="/rutas.js?v=2026122501"></script>
+    <script src="/script.js?v=2026122501"></script>
 
     <!-- MEJORAS EXTRA: swipe del carrusel, tap en móvil y aviso de servidor lento -->
     <script>

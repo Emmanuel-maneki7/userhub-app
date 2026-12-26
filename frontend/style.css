@@ -2920,3 +2920,21 @@ tbody tr:hover { background-color: rgba(255, 122, 74, 0.08); }
 .mode-open .only-create, .mode-open .tourn-tabs,
 .mode-pick .tourn-tabs, .mode-pick [id^="tourn-panel-"] { display: none !important; }
 .mode-create [id^="tourn-panel-"] button[onclick^="update"] { display: none; }
+
+/* Links: partes de un torneo o del panel, y botón para copiar */
+.abriendo-link #view-home { display: none; }
+.sec-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; margin-bottom: 1rem; }
+.sec-tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.sec-tab, .link-copy {
+    display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2.5rem; padding: 0 0.95rem;
+    border: 1px solid var(--border-strong); background: var(--panel); color: var(--text); font-size: 0.85rem; font-weight: 700;
+}
+.sec-tab:hover, .link-copy:hover { border-color: var(--wine-light); }
+.sec-tab.active { background: var(--grad); border-color: transparent; color: #fff; }
+.sec-tab:focus-visible, .link-copy:focus-visible { outline: 2px solid var(--wine-light); outline-offset: 2px; }
+.link-copy { white-space: nowrap; }
+.sec-off { display: none !important; }
+.sec-title { margin-bottom: 0.75rem; font-size: 1rem; font-weight: 700; color: var(--text); }
+.sec-song { color: var(--gold-2); }
+.ev-share { margin: 0.9rem 0 0; }
+.ev-share .ev-info { min-width: 0; overflow-wrap: anywhere; }
