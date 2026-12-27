@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0c0506">
-    <meta name="description" content="Ranking oficial, tablas de Tiers y torneos en vivo de Audition World Class LATAM.">
+    <meta name="description" content="Ranking oficial, tablas de Tiers y torneos en vivo de 7AU Esports.">
 
     <!-- PWA: instalable como app en el móvil -->
     <link rel="manifest" href="/manifest.json">
@@ -13,11 +13,11 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="AWC LATAM">
-    <title>AUDITION WORLD CLASS LATAM - Ranking & Torneos</title>
+    <meta name="apple-mobile-web-app-title" content="7AU ESPORTS">
+    <title>7AU ESPORTS - Ranking & Torneos</title>
     <!-- Vista previa al compartir (la de cada torneo la arma el servidor: /share/torneos) -->
-    <meta property="og:site_name" content="Audition World Class LATAM">
-    <meta property="og:title" content="Audition World Class LATAM">
+    <meta property="og:site_name" content="7AU Esports">
+    <meta property="og:title" content="7AU Esports">
     <meta property="og:description" content="Ranking oficial, tablas de Tiers y torneos en vivo.">
     <meta property="og:image" content="https://userhub-app-frontend.vercel.app/logo.jpg">
     <!-- Al entrar por un link no se muestra la portada mientras carga -->
@@ -81,7 +81,7 @@
     <style id="toast-styles"></style>
 
     <!-- ARCHIVO DE ESTILOS EXTERNO -->
-    <link rel="stylesheet" href="/style.css?v=2026122601">
+    <link rel="stylesheet" href="/style.css?v=2026122701">
     <link rel="stylesheet" href="/marcos.css?v=2026122408">
 </head>
 <body class="bg-[#0d090a] text-zinc-100 min-h-screen flex flex-col font-sans selection:bg-wine-600 selection:text-white">
@@ -92,8 +92,8 @@
             <button type="button" class="brand" onclick="navigateTo('view-home')" aria-label="Ir al inicio">
                 <img src="/logo.jpg" alt="" class="brand-logo">
                 <span class="brand-text">
-                    <span class="brand-name">AWC LATAM</span>
-                    <span class="brand-sub">Audition World Class</span>
+                    <span class="brand-name">7AU ESPORTS</span>
+                    <span class="brand-sub">Ranking y torneos</span>
                 </span>
             </button>
 
@@ -113,8 +113,8 @@
                 <div class="hero-grid">
                     <div class="hero-main">
                         <div class="hero">
-                            <span class="eyebrow"><i class="ph-fill ph-trophy"></i>Temporada competitiva LATAM</span>
-                            <h1 class="hero-title">Audition World Class <span class="gold-text">Ranking</span></h1>
+                            <span class="eyebrow"><i class="ph-fill ph-trophy"></i>Temporada competitiva</span>
+                            <h1 class="hero-title">7AU Esports <span class="gold-text">Ranking</span></h1>
                             <p class="hero-sub">
                                 Compite en tus modos preferidos, participa en eventos con formato suizo y demuestra tu nivel en la región.
                             </p>
@@ -349,7 +349,7 @@
                         <i class="ph-bold ph-user-plus text-2xl"></i>
                     </div>
                     <h2 class="text-2xl font-bold text-white">Crear Cuenta</h2>
-                    <p class="text-slate-400 text-sm mt-1">Únete a Audition World Class LATAM</p>
+                    <p class="text-slate-400 text-sm mt-1">Únete a 7AU Esports</p>
                 </div>
 
                 <form id="form-register" class="space-y-5">
@@ -584,7 +584,7 @@
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-wine-300 uppercase mb-2">Título del en vivo (opcional)</label>
-                        <input type="text" id="live-title-input" maxlength="120" placeholder="Ej: Final del Torneo AWC en directo" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-wine-500">
+                        <input type="text" id="live-title-input" maxlength="120" placeholder="Ej: Final del Torneo 7AU en directo" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-wine-500">
                     </div>
                     <div class="md:col-span-2">
                         <label class="block text-xs font-semibold text-wine-300 uppercase mb-2">Enlace del en vivo *</label>
@@ -866,7 +866,7 @@
                     <div class="only-create grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div>
                             <label class="block text-xs font-semibold text-wine-300 uppercase mb-2">Nombre del Evento</label>
-                            <input type="text" id="event-title-input" placeholder="Ej: Torneo Relámpago AWC" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-wine-500">
+                            <input type="text" id="event-title-input" placeholder="Ej: Torneo Relámpago 7AU" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-wine-500">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-wine-300 uppercase mb-2">Número de Rondas Suizo</label>
@@ -978,7 +978,7 @@
                         <div class="only-create grid grid-cols-1 md:grid-cols-3 gap-4">
                             <div class="md:col-span-2">
                                 <label class="block text-xs font-semibold text-wine-300 uppercase mb-2">Nombre del Evento</label>
-                                <input type="text" id="direct-title-input" placeholder="Ej: Copa Relámpago AWC" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-wine-500">
+                                <input type="text" id="direct-title-input" placeholder="Ej: Copa Relámpago 7AU" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-wine-500">
                             </div>
                             <div class="flex items-end">
                                 <button onclick="startDirectEvent()" class="w-full py-2.5 bg-wine-700 hover:bg-wine-600 text-white font-bold rounded-xl shadow-lg transition-all text-xs flex items-center justify-center space-x-2">
@@ -1109,7 +1109,7 @@
                         <div class="only-create grid grid-cols-1 md:grid-cols-3 gap-4">
                             <div class="md:col-span-2">
                                 <label class="block text-xs font-semibold text-wine-300 uppercase mb-2">Nombre del Evento</label>
-                                <input type="text" id="score-title-input" placeholder="Ej: Gran Torneo por Salas AWC" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-wine-500">
+                                <input type="text" id="score-title-input" placeholder="Ej: Gran Torneo por Salas 7AU" class="w-full bg-[#0c0c0e] border border-wine-900 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-wine-500">
                             </div>
                             <div class="flex items-end">
                                 <button onclick="startScoreEvent()" class="w-full py-2.5 bg-wine-700 hover:bg-wine-600 text-white font-bold rounded-xl shadow-lg transition-all text-xs flex items-center justify-center space-x-2">
@@ -1295,7 +1295,7 @@
     <footer class="site-footer">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col md:flex-row items-center justify-between gap-6">
             <div class="text-center md:text-left">
-                <span class="footer-brand">Audition World Class LATAM</span>
+                <span class="footer-brand">7AU Esports</span>
                 <p class="text-xs text-zinc-500 mt-1">Comunidad competitiva · Ranking, Tiers y torneos en formato suizo.</p>
             </div>
             <!-- Cambia los "#" por los enlaces reales de tu comunidad -->
@@ -1307,7 +1307,7 @@
                 <a href="#" aria-label="YouTube" class="social-btn"><i class="ph-bold ph-youtube-logo"></i></a>
             </div>
         </div>
-        <div class="footer-copy">© Audition World Class LATAM</div>
+        <div class="footer-copy">© 7AU Esports</div>
     </footer>
 
     <!-- PREVISUALIZACIÓN DE PERFIL FIJA (en móvil se muestra como panel inferior al tocar un nickname) -->
@@ -1315,8 +1315,8 @@
 
     <script src="/marcos.js?v=2026122408"></script>
     <script src="/paises.js?v=2026122601"></script>
-    <script src="/rutas.js?v=2026122501"></script>
-    <script src="/script.js?v=2026122601"></script>
+    <script src="/rutas.js?v=2026122701"></script>
+    <script src="/script.js?v=2026122701"></script>
 
     <!-- MEJORAS EXTRA: swipe del carrusel, tap en móvil y aviso de servidor lento -->
     <script>

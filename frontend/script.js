@@ -1,4 +1,4 @@
-console.log("Sistema Audition World Class LATAM listo y conectado");
+console.log("Sistema 7AU Esports listo y conectado");
 
 // ===== SISTEMA DE NOTIFICACIONES TOAST (ELEGANTES Y ESPORTS) =====
 // Los estilos se inyectan desde aquí, así no necesitas tocar tu CSS ni tu HTML.
@@ -5735,7 +5735,7 @@ function renderProfileCard() {
                 ${coverHTML(me && me.cover, 'cover-card')}
                 ${cardDeco(me && me.frame)}
                 <div class="collectible-top">
-                    <span class="collectible-brand">AWC LATAM</span>
+                    <span class="collectible-brand">7AU ESPORTS</span>
                     ${best && best.tier ? `<span id="card-tier-badge" class="collectible-tier" style="background:${escapeHtml(frameColor)}">${escapeHtml(best.tier.name)}</span>` : ''}
                 </div>
 
@@ -6637,7 +6637,7 @@ function renderPublicTiers() {
                 </div>
                 <h3 class="text-xl font-bold text-white">Contenido Privado</h3>
                 <p class="text-slate-400 text-sm max-w-md mx-auto">
-                    Debes registrarte o iniciar sesión con tu cuenta para visualizar las tablas de posiciones TIER de Audition World Class LATAM.
+                    Debes registrarte o iniciar sesión con tu cuenta para visualizar las tablas de posiciones TIER de 7AU Esports.
                 </p>
                 <div class="pt-2 flex justify-center gap-3">
                     <button onclick="navigateTo('view-login')" class="px-5 py-2 bg-wine-700 hover:bg-wine-600 text-white rounded-xl text-sm font-semibold transition-all">

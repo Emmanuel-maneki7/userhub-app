@@ -170,7 +170,7 @@ function createDiscord(prisma, opts = {}) {
   // El nombre del torneo va como autor del mensaje: así se distinguen si hay varios a la vez
   function author(evt) {
     const name = String(evt.title || '').replace(/discord|clyde/gi, '').replace(/[@#:`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
-    return /^(everyone|here)?$/i.test(name) ? 'AWC LATAM' : name;
+    return /^(everyone|here)?$/i.test(name) ? '7AU ESPORTS' : name;
   }
 
   async function publish(evt, text, oldIds) {

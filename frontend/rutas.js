@@ -125,7 +125,7 @@ function syncUrl(replace = true) {
     const view = currentViewId();
     const evt = view === 'view-events' && linkEventId ? findEventInfo(linkEventId) : null;
     const name = (evt && evt.title) || VIEW_TITLES[view];
-    document.title = name ? `${name} - AWC LATAM` : HOME_TITLE;
+    document.title = name ? `${name} - 7AU ESPORTS` : HOME_TITLE;
 
     const path = currentPath();
     if (path === cleanPath(location.pathname)) return;

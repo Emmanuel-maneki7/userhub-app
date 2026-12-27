@@ -428,11 +428,11 @@ app.get('/share/torneos/:torneo', async (req, res) => {
   } catch (error) {
     console.error('Error en la vista previa del torneo:', error);
   }
-  const title = escapeAttr(info ? info.title : 'Audition World Class LATAM');
+  const title = escapeAttr(info ? info.title : '7AU Esports');
   const text = escapeAttr(info ? info.text : 'Ranking oficial, tablas de Tiers y torneos en vivo.');
   const url = escapeAttr(`${SITE_URL}/torneos/${encodeURIComponent(req.params.torneo)}`);
   res.set('Cache-Control', 'no-store').type('html').send(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${title}</title>
-<meta property="og:type" content="website"><meta property="og:site_name" content="Audition World Class LATAM">
+<meta property="og:type" content="website"><meta property="og:site_name" content="7AU Esports">
 <meta property="og:title" content="${title}"><meta property="og:description" content="${text}">
 <meta property="og:url" content="${url}"><meta property="og:image" content="${escapeAttr(SITE_URL)}/logo.jpg">
 </head><body><a href="${url}">${title}</a></body></html>`);
