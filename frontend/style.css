@@ -2950,3 +2950,35 @@ img.bandera {
     /* La bandera y el inicio del nombre van en la misma línea */
     .sw-side .bk-name:has(.bandera) { word-break: break-all; }
 }
+
+/* Botón "Jugar 7Audition": barra de arriba (todas las pantallas) y portada */
+.play-top {
+    display: inline-flex; align-items: center; gap: 0.45rem; flex: none; height: 2.5rem; margin-left: auto; padding: 0 0.95rem;
+    background: #ffc63a; color: #1c0a11; font-family: var(--display); font-size: 0.95rem; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap;
+}
+.play-top i { font-size: 1.2rem; }
+.brand { flex: none; }
+.btn.btn-play { background: #ffc63a !important; color: #1c0a11 !important; }
+.play-top:hover, .btn.btn-play:hover { background: #ffd566 !important; color: #1c0a11 !important; }
+.play-top:focus-visible, .btn.btn-play:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (min-width: 1536px) {
+    .site-header > div { max-width: 92rem; }
+}
+@media (min-width: 1280px) and (max-width: 1535px) {
+    .nav-link { padding: 0 0.55rem; }
+    .nav-actions .nav-user .role-chip { display: none !important; }
+    .nav-user-name { max-width: 6.5rem; }
+}
+@media (max-width: 639px) {
+    .play-top { height: 2.75rem; padding: 0 0.7rem; font-size: 0.85rem; }
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+    .brand-sub { display: none; }
+    .site-header > div { gap: 0.6rem; padding: 0 1rem; }
+    .nav-link { padding: 0 0.45rem; }
+    .nav-sep { margin: 0 0.15rem; }
+}
+@media (min-width: 640px) and (max-width: 740px) {
+    .nav-sep, .play-top i { display: none; }
+    .play-top { padding: 0 0.7rem; }
+}

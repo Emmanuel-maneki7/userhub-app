@@ -1010,6 +1010,13 @@ function navLinkHTML(view, icon, label, extraClass = '') {
             </a>`;
 }
 
+// Página del juego: se abre en otra pestaña (también está en la barra de arriba, en index.html)
+const PLAY_BUTTON_HTML = `
+                <a href="https://7audition.pages.dev/" aria-label="Jugar 7Audition (se abre en otra pestaña)" target="_blank" rel="noopener" class="btn btn-play">
+                    <i class="ph-bold ph-game-controller" aria-hidden="true"></i>
+                    <span>Jugar 7Audition</span>
+                </a>`;
+
 function renderNavActions() {
     const navContainer = document.getElementById('nav-actions');
     const ctaButtons = document.getElementById('home-cta-buttons');
@@ -1048,7 +1055,7 @@ function renderNavActions() {
                 <button onclick="navigateTo('view-tiers')" class="btn btn-ghost">
                     <i class="ph-bold ph-ranking"></i>
                     <span>Ver tabla de Tiers</span>
-                </button>
+                </button>${PLAY_BUTTON_HTML}
             `;
         }
     } else {
@@ -1072,7 +1079,7 @@ function renderNavActions() {
                 <button onclick="navigateTo('view-tiers')" class="btn btn-ghost">
                     <i class="ph-bold ph-ranking"></i>
                     <span>Ver tabla de Tiers</span>
-                </button>
+                </button>${PLAY_BUTTON_HTML}
             `;
         }
     }
