@@ -581,6 +581,12 @@ function mergeEventValue(base, local, remote, key = '') {
     const sl = mergeStructure(key, local), sr = mergeStructure(key, remote);
     if (sl !== sr) return sl === mergeStructure(key, base) ? remote : (sr === mergeStructure(key, base) ? local : remote);
 
+    // Dos moderadores sortearon la misma ronda a la vez: vale entero el sorteo que llegó primero
+    if (!base.drawnAt && local.drawnAt && remote.drawnAt) {
+        const { song, gameMode, more, bestOf, drawnAt } = remote;
+        local = { ...local, song, gameMode, more, bestOf, drawnAt };
+    }
+
     const out = {};
     new Set([...Object.keys(remote), ...Object.keys(local)]).forEach(k => {
         const v = mergeEventValue(base[k], local[k], remote[k], k);
@@ -1843,7 +1849,13 @@ function updateModesFromAdmin(prefix) {
     }
     saveHistoryState();
     evt.gameModePool = pool;
+    const direct = new Map(directRounds(evt.direct).map(x => [x.rd, x.group]));
     allEventRounds(evt).forEach(r => {
+        if (direct.has(r)) { // llaves: se quitan los modos que ya no están; las rondas por sortear siguen esperando
+            [r, ...(r.more || [])].forEach(g => { if (!pool.includes(g.gameMode)) delete g.gameMode; });
+            if (r.song) drawRoundGames(evt, r, direct.get(r));
+            return;
+        }
         const games = [r, ...(r.more || [])]; // en BO3 / BO5 cada partida tiene su modo
         games.forEach(g => {
             if (pool.length === 0) delete g.gameMode;
@@ -1877,12 +1889,12 @@ function reRollRoundMode(roundIndex) {
 function rerollDirectMode(group, idx, game = 0) {
     const evt = state.activeEvent;
     const r = evt && directRoundOf(evt.direct, group, idx);
-    const g = r && (game ? (r.more || [])[game - 1] : r);
+    const g = r && r.song && (game ? (r.more || [])[game - 1] : r);
     if (!g) return;
     saveHistoryState();
     const others = roundGames(r).map(x => x.gameMode);
     const free = (evt.gameModePool || []).some(m => !others.includes(m));
-    g.gameMode = pickMode(evt, free ? others : [g.gameMode]);
+    g.gameMode = pickFresh(evt.gameModePool, directUsed(evt.direct, 'gameMode', r), free ? others : [g.gameMode]);
     saveState();
     refreshTournamentViews();
 }
@@ -2596,17 +2608,21 @@ function pickDirectSong(pool, avoid = []) {
     return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
-// Sortea sin repetir hasta agotar la lista; luego vuelve a empezar
-// "avoid": canciones que ya salieron en la misma ronda (no se repiten mientras la lista alcance)
-function makeSongDrawer(pool, alreadyUsed = []) {
-    let used = alreadyUsed.slice();
-    return (avoid = []) => {
-        const fresh = (pool || []).filter(s => !used.includes(s) && !avoid.includes(s));
-        const song = pickDirectSong(fresh.length ? fresh : pool, avoid);
-        used.push(song);
-        if (pool && pool.every(s => used.includes(s))) used = [];
-        return song;
-    };
+// Elige uno que aún no haya salido en el torneo. Si ya salieron todos, uno de los que menos se repitió
+// (y nunca el último). "avoid": lo que ya tiene la misma ronda.
+function pickFresh(pool, used, avoid = []) {
+    const all = [...new Set(pool || [])];
+    if (!all.length) return null;
+    let options = all.filter(x => !avoid.includes(x));
+    if (!options.length) options = all;
+    const times = (x) => used.filter(u => u === x).length;
+    const min = Math.min(...options.map(times));
+    options = options.filter(x => times(x) === min);
+    if (min > 0 && options.length > 1) {
+        const latest = options.reduce((a, b) => used.lastIndexOf(b) > used.lastIndexOf(a) ? b : a);
+        options = options.filter(x => x !== latest);
+    }
+    return options[Math.floor(Math.random() * options.length)];
 }
 
 // ---- BO1 / BO3 / BO5 por ronda ----
@@ -2623,28 +2639,63 @@ function directRoundOf(d, group, idx) {
     return (group === 'U' ? d.upper[idx] : group === 'L' ? d.lower[idx] : group === 'GF' ? d.gf : group === 'GR' ? d.gfReset : null) || null;
 }
 
-// Deja la ronda con las partidas que pide su formato y sortea solo las que falten
-function fillRoundGames(evt, rd, draw) {
-    const more = (rd.more || []).slice(0, boOf(rd) - 1);
-    while (more.length < boOf(rd) - 1) {
-        const prev = [rd, ...more];
-        more.push({
-            id: `g${more.length + 2}`,
-            song: draw(prev.map(g => g.song)),
-            gameMode: pickMode(evt, prev.map(g => g.gameMode))
-        });
-    }
-    if (more.length) rd.more = more;
-    else delete rd.more;
-    return rd;
+// Todas las rondas de las llaves, con el grupo al que pertenecen
+function directRounds(d) {
+    if (!d || d.legacy) return [];
+    return [...(d.upper || []).map(rd => ({ rd, group: 'U' })), ...(d.lower || []).map(rd => ({ rd, group: 'L' })),
+        { rd: d.gf, group: 'GF' }, { rd: d.gfReset, group: 'GR' }].filter(x => x.rd);
 }
 
-// Canciones, modos y formato de una ronda (si ya estaban sorteados, se conservan)
-function drawRound(evt, name, prev, draw) {
-    const rd = prev
-        ? { song: prev.song, gameMode: prev.gameMode || pickMode(evt), bestOf: boOf(prev), more: prev.more }
-        : { song: draw(), gameMode: pickMode(evt), bestOf: roundFormat(evt, name) };
-    return fillRoundGames(evt, rd, draw);
+// Lo que ya salió en todo el torneo ("song" o "gameMode"), de lo más antiguo a lo más reciente
+function directUsed(d, what, except) {
+    return directRounds(d).map(x => x.rd).filter(rd => rd !== except)
+        .sort((a, b) => (a.drawnAt || 0) - (b.drawnAt || 0))
+        .flatMap(rd => roundGames(rd).map(g => g[what])).filter(Boolean);
+}
+
+const directSongPool = (evt, group) => (group === 'L' ? directLowerPool(evt) : evt.songPool) || [];
+
+// Deja en "more" las partidas que pide el formato (BO3: 2 más, BO5: 4 más)
+function fitRoundGames(rd) {
+    const more = (rd.more || []).slice(0, boOf(rd) - 1);
+    while (more.length < boOf(rd) - 1) more.push({ id: `g${more.length + 2}` });
+    if (more.length) rd.more = more;
+    else delete rd.more;
+    return [rd, ...more];
+}
+
+// Sortea lo que le falte a la ronda. Lo ya sorteado y el modo elegido a mano se respetan.
+function drawRoundGames(evt, rd, group) {
+    const games = fitRoundGames(rd);
+    const songs = directSongPool(evt, group);
+    const used = { song: directUsed(evt.direct, 'song', rd), gameMode: directUsed(evt.direct, 'gameMode', rd) };
+    games.forEach(g => {
+        const mine = (what) => games.filter(x => x !== g).map(x => x[what]).filter(Boolean);
+        if (!g.song) g.song = pickFresh(songs, used.song, mine('song')) || pickDirectSong([]);
+        if (!g.gameMode) {
+            const mode = pickFresh(evt.gameModePool, used.gameMode, mine('gameMode'));
+            if (mode) g.gameMode = mode;
+        }
+    });
+    if (!rd.drawnAt) rd.drawnAt = Date.now();
+}
+
+// Una ronda se sortea recién cuando se conocen todos sus cruces, es decir,
+// cuando se marcó el último win pendiente de la ronda anterior.
+function drawReadyRounds(evt) {
+    directRounds(evt.direct).forEach(({ rd, group }) => {
+        const ready = rd.matches.every(m => m.playerA && m.playerB) && directRoundStarted(rd);
+        if (ready && !rd.song) drawRoundGames(evt, rd, group);
+    });
+}
+
+// Al mezclar inscritos: la primera ronda conserva su sorteo. Las demás vuelven a quedar por sortear,
+// con su formato y los modos que se hayan elegido a mano.
+function newRoundDraw(evt, name, prev, first) {
+    if (!prev) return { bestOf: roundFormat(evt, name) };
+    if (!first && prev.song) return { bestOf: boOf(prev) };
+    const { song, gameMode, bestOf, more, drawnAt } = prev;
+    return JSON.parse(JSON.stringify({ song, gameMode: gameMode || undefined, bestOf: boOf({ bestOf }), more, drawnAt }));
 }
 
 // Formato elegido antes de generar el bracket ('*' = todas las rondas)
@@ -2731,8 +2782,6 @@ function buildDirectBracket(evt, prev, random = false) {
     const byeMatches = new Set(Array.from({ length: M }, (_, i) => revBits(i, bits)).slice(0, byes));
 
     const compatible = !!(prev && prev.size === P && !!prev.hasLower === hasLower);
-    const drawU = makeSongDrawer(evt.songPool);
-    const drawL = makeSongDrawer(directLowerPool(evt));
 
     // ---- Upper Bracket
     const upper = [];
@@ -2752,7 +2801,7 @@ function buildDirectBracket(evt, prev, random = false) {
             }
         }
         const name = directUpperName(r, k, hasLower);
-        upper.push({ round: r, name, ...drawRound(evt, name, compatible && prev.upper[r - 1], drawU), matches });
+        upper.push({ round: r, name, ...newRoundDraw(evt, name, compatible && prev.upper[r - 1], r === 1), matches });
     }
 
     // ---- Lower Bracket (doble eliminación)
@@ -2778,7 +2827,7 @@ function buildDirectBracket(evt, prev, random = false) {
                 matches.push(newDirectMatch(`L${j}-${i}`, null, null, srcA, srcB));
             }
             const name = directLowerName(j, total);
-            lower.push({ round: j, name, ...drawRound(evt, name, compatible && prev.lower[j - 1], drawL), matches });
+            lower.push({ round: j, name, ...newRoundDraw(evt, name, compatible && prev.lower[j - 1]), matches });
         }
     }
 
@@ -2787,7 +2836,7 @@ function buildDirectBracket(evt, prev, random = false) {
     if (hasLower) {
         gf = {
             name: 'GRAN FINAL',
-            ...drawRound(evt, 'GRAN FINAL', compatible && prev.gf, drawU),
+            ...newRoundDraw(evt, 'GRAN FINAL', compatible && prev.gf),
             matches: [newDirectMatch('GF-0', null, null, wSrc('U', k, 0), wSrc('L', 2 * (k - 1), 0))]
         };
     }
@@ -2835,12 +2884,6 @@ function refreshDirectMatch(d, m) {
     }
 }
 
-// La segunda Gran Final se juega al mismo formato que la primera, con otras canciones
-function newResetRound(evt, gf) {
-    const draw = makeSongDrawer(evt.songPool, roundGames(gf).map(g => g.song));
-    return fillRoundGames(evt, { song: draw(), gameMode: pickMode(evt), bestOf: boOf(gf) }, draw);
-}
-
 // Recalcula todos los cruces a partir de los ganadores marcados
 function recomputeDirect(evt) {
     const d = evt.direct;
@@ -2870,10 +2913,8 @@ function recomputeDirect(evt) {
                 if (w === String(g1.playerA.id) || w === String(g1.playerB.id)) m2.winnerId = w;
             }
             d.gfReset = {
+                ...(prevReset || { bestOf: boOf(d.gf) }), // mismo formato que la primera, con otro sorteo
                 name: 'GRAN FINAL · RESET',
-                ...(prevReset
-                    ? drawRound(evt, '', prevReset, makeSongDrawer(evt.songPool))
-                    : newResetRound(evt, d.gf)),
                 matches: [m2]
             };
             const o2 = matchOutcome(m2);
@@ -2883,6 +2924,8 @@ function recomputeDirect(evt) {
             if (o1) d.champion = o1.winner;
         }
     }
+
+    drawReadyRounds(evt);
 
     evt.status = d.champion ? 'FINISHED' : 'PLAYOFFS';
     if (d.champion && !prevChampion) {
@@ -3133,7 +3176,10 @@ function setDirectWinner(group, r, mi, playerId) {
     saveHistoryState();
     const target = String(playerId);
     m.winnerId = (String(m.winnerId) === target) ? null : target; // segundo clic = desmarcar
+    const before = new Set(directRounds(evt.direct).filter(x => x.rd.song).map(x => x.rd.name));
     recomputeDirect(evt);
+    const drawn = directRounds(evt.direct).map(x => x.rd).filter(rd => rd.song && !before.has(rd.name));
+    if (drawn.length) showToast(`🎲 Ronda terminada. Sorteado: ${drawn.map(rd => rd.name).join(' y ')}`, 'success');
     saveState();
     refreshTournamentViews();
 }
@@ -3141,13 +3187,14 @@ function setDirectWinner(group, r, mi, playerId) {
 function rerollDirectSong(group, idx, game = 0) {
     const evt = state.activeEvent;
     const rd = evt && directRoundOf(evt.direct, group, idx);
-    const g = rd && (game ? (rd.more || [])[game - 1] : rd);
+    const g = rd && rd.song && (game ? (rd.more || [])[game - 1] : rd);
     if (!g) return;
-    const pool = (group === 'L' ? directLowerPool(evt) : evt.songPool) || [];
+    const pool = directSongPool(evt, group);
+    if (!pool.length) return;
 
     saveHistoryState();
     const others = roundGames(rd).map(x => x.song);
-    g.song = pickDirectSong(pool, pool.some(x => !others.includes(x)) ? others : [g.song]);
+    g.song = pickFresh(pool, directUsed(evt.direct, 'song', rd), pool.some(x => !others.includes(x)) ? others : [g.song]);
     saveState();
     refreshTournamentViews();
 }
@@ -3160,11 +3207,26 @@ function setDirectBestOf(group, idx, value) {
     if (!rd || !BO_OPTIONS.includes(n) || n === boOf(rd)) return;
 
     saveHistoryState();
-    const d = evt.direct;
-    const same = group === 'L' ? d.lower : [...d.upper, d.gf, d.gfReset].filter(Boolean);
-    const used = same.flatMap(x => roundGames(x).map(g => g.song));
     rd.bestOf = n;
-    fillRoundGames(evt, rd, makeSongDrawer(group === 'L' ? directLowerPool(evt) : evt.songPool, used));
+    if (rd.song) drawRoundGames(evt, rd, group);
+    else if (rd.more) fitRoundGames(rd);
+    saveState();
+    refreshTournamentViews();
+}
+
+// En el Lower Bracket el modo también se puede elegir a mano, antes o después del sorteo.
+// Vacío = que salga sorteado.
+function setDirectMode(group, idx, game, mode) {
+    const evt = state.activeEvent;
+    const rd = evt && group === 'L' && directRoundOf(evt.direct, group, idx);
+    if (!rd || (mode && !(evt.gameModePool || []).includes(mode))) return;
+    if (!mode && rd.song) return rerollDirectMode(group, idx, game);
+
+    saveHistoryState();
+    const g = fitRoundGames(rd)[game];
+    if (!g) return;
+    if (mode) g.gameMode = mode;
+    else delete g.gameMode;
     saveState();
     refreshTournamentViews();
 }
@@ -3199,17 +3261,20 @@ function renderDirectRoundFormats() {
     const formats = names.map(n => roundFormat(evt, n));
     const all = formats.every(f => f === formats[0]) ? formats[0] : 0;
 
-    // Avisa si la lista no alcanza para que una ronda no repita canción
-    const short = (pool, isLower) => {
-        const need = Math.max(0, ...formats.filter((_, i) => /^lower/i.test(names[i]) === isLower));
-        return need > 1 && new Set(pool || []).size < need ? need : 0;
-    };
-    const need = Math.max(short(evt.songPool, false), evt.hasLower ? short(directLowerPool(evt), true) : 0);
+    // Avisa si las listas no alcanzan para que nada se repita en todo el torneo
+    const isLower = (i) => /^lower/i.test(names[i]);
+    const count = (test) => formats.filter((_, i) => test(i)).reduce((a, b) => a + b, 0);
+    const total = count(() => true);
+    const ownLower = evt.hasLower && (evt.lowerSongPool || []).length > 0;
+    const lists = [['canciones', evt.songPool, ownLower ? count(i => !isLower(i)) : total]];
+    if (ownLower) lists.push(['canciones del Lower', evt.lowerSongPool, count(isLower)]);
+    if ((evt.gameModePool || []).length) lists.push(['modos', evt.gameModePool, total]);
+    const short = lists.map(([what, pool, need]) => [what, new Set(pool || []).size, need]).filter(([, have, need]) => have < need);
 
     box.innerHTML = `
         ${row('Todas las rondas', all, '', 'bo-all')}
         <div class="bo-grid">${names.map((n, i) => row(n, formats[i], `, ${i}`)).join('')}</div>
-        ${need ? `<p class="text-xs text-amber-300 mt-2">Para un BO${need} sin repetir canción necesitas al menos ${need} canciones en la lista.</p>` : ''}
+${short.length ? `<p class="text-xs text-amber-300 mt-2">Para que nada se repita en todo el torneo te faltan: ${short.map(([what, have, need]) => `${need - have} ${what} (tienes ${have} de ${need})`).join(', ')}. Si no alcanzan, se repiten recién cuando ya salieron todos.</p>` : ''}
     `;
 }
 
@@ -3292,7 +3357,7 @@ const directRoundStarted = (rd) => rd.matches.some(m => m.playerA && m.playerB &
 // Alto de la cabecera: igual en todas las rondas de la fila para que los cruces queden alineados
 function directHeadLayout(rounds, isAdmin, canBo) {
     const hasBo = rounds.some(rd => boOf(rd) > 1);
-    const games = Math.max(0, ...rounds.map(rd => (isAdmin || directRoundStarted(rd)) ? boOf(rd) : 0));
+    const games = Math.max(1, ...rounds.map(rd => (isAdmin || directRoundStarted(rd)) ? boOf(rd) : 0));
     return { hasBo, canBo, height: hasBo ? 42 + games * 33 : 62 + (canBo ? 22 : 0) };
 }
 
@@ -3300,7 +3365,16 @@ function directRoundHTML(round, group, idx, isAdmin, layout) {
     const showSong = isAdmin || directRoundStarted(round);
     const r = round.round || 1;
     const bo = boOf(round);
-    const tools = (g, mode) => isAdmin && group !== 'PO' ? `
+    const drawn = !!round.song || group === 'PO';
+    const canPick = isAdmin && group === 'L' && layout.modes.length > 0; // en el Lower el modo se puede elegir
+    const wait = '🎲 Por sortear';
+    const modeHTML = (g, i) => canPick ? `
+        <select class="bk-mode-select" onchange="setDirectMode('L', ${idx}, ${i}, this.value)" aria-label="Modo de ${escapeHtml(round.name)}" title="Elegir modo">
+            <option value="">🎲 ${drawn ? 'Sortear otro' : 'Al sorteo'}</option>
+            ${layout.modes.map(m => `<option value="${escapeHtml(m)}" ${m === g.gameMode ? 'selected' : ''}>${escapeHtml(m)}${m !== g.gameMode && layout.usedModes.includes(m) ? ' (ya salió)' : ''}</option>`).join('')}
+        </select>`
+        : (g.gameMode ? `<span class="bk-mode" title="${escapeHtml(g.gameMode)}">🎮 ${escapeHtml(g.gameMode)}</span>` : '');
+    const tools = (g, mode) => isAdmin && drawn && group !== 'PO' ? `
         <button onclick="rerollDirectSong('${group}', ${idx}, ${g})" class="bk-tool" title="Re-sortear canción">🔀</button>
         ${mode ? `<button onclick="rerollDirectMode('${group}', ${idx}, ${g})" class="bk-tool" title="Re-sortear modo">🎮</button>` : ''}
     ` : '';
@@ -3311,19 +3385,19 @@ function directRoundHTML(round, group, idx, isAdmin, layout) {
         </select>` : (layout.hasBo ? `<span class="bk-bo">BO${bo}</span>` : '');
 
     const songs = layout.hasBo
-        ? (showSong ? roundGames(round).map((g, i) => `
+        ? (showSong && (drawn || canPick) ? Array.from({ length: bo }, (_, i) => roundGames(round)[i] || {}).map((g, i) => `
             <div class="bk-game">
                 <span class="bk-num">${i + 1}</span>
                 <span class="bk-gtext">
-                    <span class="bk-song" title="${escapeHtml(g.song || '')}">${escapeHtml(g.song || '')}</span>
-                    ${g.gameMode ? `<span class="bk-mode" title="${escapeHtml(g.gameMode)}">🎮 ${escapeHtml(g.gameMode)}</span>` : ''}
+                    <span class="bk-song" title="${escapeHtml(g.song || '')}">${drawn ? escapeHtml(g.song || '') : wait}</span>
+                    ${modeHTML(g, i)}
                 </span>
                 ${tools(i, g.gameMode)}
-            </div>`).join('') : '')
+            </div>`).join('') : `<span class="bk-song">${wait}</span>`)
         : `
-            <div class="bk-song" title="${showSong && round.song ? escapeHtml(round.song) : ''}">${showSong && round.song ? '🎵 ' + escapeHtml(round.song) : '&nbsp;'}</div>
+            <div class="bk-song" title="${showSong && round.song ? escapeHtml(round.song) : ''}">${showSong && round.song ? '🎵 ' + escapeHtml(round.song) : (drawn ? '&nbsp;' : wait)}</div>
             <div class="bk-line2">
-                ${showSong && round.gameMode ? `<span class="bk-mode" title="${escapeHtml(round.gameMode)}">🎮 ${escapeHtml(round.gameMode)}</span>` : ''}
+                ${showSong ? modeHTML(round, 0) : ''}
                 ${tools(0, round.gameMode)}
             </div>`;
 
@@ -3448,7 +3522,7 @@ function getOpenDirectRounds(evt) {
         if (!rd) return;
         const open = rd.matches.some(m =>
             m.playerA && m.playerB && !isBye(m.playerA) && !isBye(m.playerB) && !matchOutcome(m));
-        if (open) out.push({ label: rd.name, games: roundGames(rd) });
+        if (open) out.push({ label: rd.name, games: roundGames(rd), drawn: !!rd.song || d.legacy });
     };
     d.upper.forEach(add);
     d.lower.forEach(add);
@@ -3464,8 +3538,8 @@ function directOpenRoundsHTML(evt) {
         <div class="direct-open-grid">
             ${open.map(o => `
                 <div class="direct-open">
-                    <span class="direct-open-label">${escapeHtml(o.label)}${o.games.length > 1 ? ` · BO${o.games.length}` : ''} · en juego</span>
-                    ${o.games.map((g, i) => `
+                    <span class="direct-open-label">${escapeHtml(o.label)}${o.games.length > 1 ? ` · BO${o.games.length}` : ''} · ${o.drawn ? 'en juego' : 'siguiente'}</span>
+                    ${!o.drawn ? '<span class="direct-open-song">🎲 Se sortea al terminar la ronda anterior</span>' : o.games.map((g, i) => `
                         <span class="direct-open-song">${o.games.length > 1 ? `${i + 1}.` : '🎵'} ${escapeHtml(g.song)}</span>
                         ${modeLineHTML(g.gameMode)}
                     `).join('')}
@@ -3479,9 +3553,10 @@ function renderDirectBracketHTML(evt, isAdmin) {
     const d = evt.direct;
     if (!d) return '';
 
+    const usedModes = isAdmin ? directUsed(d, 'gameMode') : [];
     const canBo = isAdmin && evt.type === 'DIRECT'; // BO3 / BO5 se elige solo en el Play Off Directo
     const row = (rounds, group) => {
-        const layout = directHeadLayout(rounds, isAdmin, canBo);
+        const layout = { ...directHeadLayout(rounds, isAdmin, canBo), modes: evt.gameModePool || [], usedModes };
         return rounds.map((rd, i) => directRoundHTML(rd, group, i, isAdmin, layout)).join('');
     };
     const upperHTML = row(d.upper, d.legacy ? 'PO' : 'U');

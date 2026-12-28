@@ -103,6 +103,7 @@ function versusText(evt, r) {
 }
 
 function songText(r) {
+  if (!r.song) return ''; // todavía no se sortea
   const title = (text) => /^Canción Libre/i.test(text) ? 'Libre' : text;
   if (r.more.length) {
     const games = [{ song: r.song, gameMode: r.mode }, ...r.more];

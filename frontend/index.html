@@ -81,7 +81,7 @@
     <style id="toast-styles"></style>
 
     <!-- ARCHIVO DE ESTILOS EXTERNO -->
-    <link rel="stylesheet" href="/style.css?v=2026122802">
+    <link rel="stylesheet" href="/style.css?v=2026122901">
     <link rel="stylesheet" href="/marcos.css?v=2026122408">
 </head>
 <body class="bg-[#0d090a] text-zinc-100 min-h-screen flex flex-col font-sans selection:bg-wine-600 selection:text-white">
@@ -1057,7 +1057,7 @@
                             </div>
                             <div id="direct-mode-list-box" class="hidden space-y-1">
                                 <textarea id="direct-mode-list-input" rows="3" placeholder="Ejemplo:&#10;Normal&#10;Beat Up&#10;Beat Rush&#10;One Two Party&#10;Guitar" class="w-full bg-wine-950/80 border border-wine-900 rounded-xl p-2.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-wine-500"></textarea>
-                                <p class="text-[11px] text-slate-500">Escribe los modos (1 por línea o separados por comas). Cada ronda tendrá su canción y su modo sorteados.</p>
+                                <p class="text-[11px] text-slate-500">Escribe los modos (1 por línea o separados por comas). El modo de cada ronda sale recién al terminar la anterior y no se repite mientras la lista alcance. En el Lower también puedes elegirlo tú.</p>
                             </div>
                         </div>
                     </div>
@@ -1092,7 +1092,7 @@
                         <!-- FORMATO POR RONDA (BO1 / BO3 / BO5) -->
                         <div class="bg-[#0c0c0e] border border-wine-900 rounded-xl p-4 space-y-3">
                             <span class="block text-xs font-semibold text-wine-300 uppercase">Formato de cada ronda</span>
-                            <p class="text-xs text-slate-400">BO1: 1 canción. BO3: 3 canciones. BO5: 5 canciones. Se sortean de tus listas, cada una con su modo si activaste All Modes.</p>
+                            <p class="text-xs text-slate-400">BO1: 1 canción. BO3: 3 canciones. BO5: 5 canciones. Cada ronda se sortea al marcar el último win de la anterior, con su modo si activaste All Modes.</p>
                             <div id="direct-round-formats"></div>
                         </div>
 
@@ -1335,7 +1335,7 @@
     <script src="/paises.js?v=2026122601"></script>
     <script src="/rutas.js?v=2026122701"></script>
     <script src="/pantalla.js?v=2026122802"></script>
-    <script src="/script.js?v=2026122802"></script>
+    <script src="/script.js?v=2026122901"></script>
 
     <!-- MEJORAS EXTRA: swipe del carrusel, tap en móvil y aviso de servidor lento -->
     <script>
