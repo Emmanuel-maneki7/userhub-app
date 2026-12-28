@@ -6,6 +6,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { PrismaClient } = require('@prisma/client');
 const { createDiscord } = require('./discord');
+const { setupScreen, readScreen } = require('./pantalla');
 
 const app = express();
 const prisma = new PrismaClient();
@@ -54,7 +55,8 @@ app.use(express.json({ limit: '1mb' }));
 // =====================================================================
 let dataVersion = Date.now();
 app.use((req, res, next) => {
-  const readOnly = req.method === 'GET' || req.path === '/api/users/login' || req.path.startsWith('/api/admin/');
+  const readOnly = req.method === 'GET' || req.path === '/api/users/login' || req.path.startsWith('/api/admin/') ||
+    req.path.startsWith('/api/live/screen'); // esas rutas avisan solas cuando algo cambia
   if (!readOnly) {
     res.on('finish', () => {
       if (res.statusCode < 400) dataVersion++;
@@ -220,7 +222,11 @@ app.get('/api/sync', (req, res) => {
 // GET: Transmisión en vivo
 function liveJson(row) {
   if (!row) return null;
-  return { on: row.on, name: row.name, title: row.title, url: row.url, avatar: row.avatar, ts: new Date(row.updatedAt).getTime() };
+  const screen = readScreen(row); // ventana transmitida desde la página: no tiene enlace
+  return {
+    on: row.on, name: row.name, title: row.title, url: screen ? '' : row.url, avatar: row.avatar, ts: new Date(row.updatedAt).getTime(),
+    ...(screen && { screen: { id: screen.session, audio: screen.audio } })
+  };
 }
 app.get('/api/live', async (req, res) => {
   try {
@@ -851,6 +857,9 @@ app.delete('/api/live', ...staff, async (req, res) => {
     res.status(400).json({ error: "No se pudo finalizar la transmisión" });
   }
 });
+
+// Transmitir una ventana desde la página (ver pantalla.js)
+setupScreen(app, { prisma, staff, liveJson, text: cleanText, validUrl: validHttpUrl, changed: () => { dataVersion++; } });
 
 // --- CUENTAS REGISTRADAS (protegidas con USERS_PANEL_PASSWORD) ---
 // Las contraseñas están cifradas y NO se pueden ver: si alguien la olvida,

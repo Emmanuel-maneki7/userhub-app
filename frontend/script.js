@@ -963,6 +963,7 @@ function navigateTo(viewId, keepLink = false) {
     if (viewId !== 'view-live') {
         const liveBox = document.getElementById('live-view-container');
         if (liveBox) liveBox.innerHTML = '';
+        stopWatching();
         liveRenderedSig = null;
     } else {
         renderLiveView();
@@ -4595,7 +4596,13 @@ function parseStreamUrl(raw) {
 //  Guardado compartido en el servidor (/api/live)
 // ---------------------------------------------------------------------
 function liveSignature(l) {
-    return l ? `${l.on ? 1 : 0}|${l.ts}|${l.url}|${l.name}|${l.title}|${l.avatar}` : 'none';
+    return l ? `${l.on ? 1 : 0}|${l.ts}|${l.url}|${l.name}|${l.title}|${l.avatar}|${l.screen ? l.screen.id : ''}` : 'none';
+}
+
+// Datos para mostrarla: un enlace a otra plataforma o una ventana transmitida desde aquí (pantalla.js)
+function liveInfo(l) {
+    if (!l.screen) return parseStreamUrl(l.url);
+    return { ok: true, screen: l.screen, platform: { key: 'screen', label: 'Desde la página', icon: 'ph-monitor-play', color: '#c92a52' } };
 }
 
 function applyLive(next) {
@@ -4678,9 +4685,10 @@ function renderLiveAdmin() {
     const status = document.getElementById('live-admin-status');
     if (!status) return;
     const live = state.live;
+    renderCastPanel();
 
     if (live && live.on) {
-        const info = parseStreamUrl(live.url);
+        const info = liveInfo(live);
         status.innerHTML = `<span class="live-badge"><span class="live-badge-dot"></span> EN VIVO</span> <span class="text-slate-300">${escapeHtml(live.name)}${info.ok ? ' · ' + escapeHtml(info.platform.label) : ''}</span>`;
     } else {
         status.innerHTML = `<span class="text-slate-500">Sin transmisión activa</span>`;
@@ -4800,6 +4808,7 @@ function renderLiveView(force) {
     if (!force && liveRenderedSig === sig && container.innerHTML) return; // sin cambios: no se recarga el reproductor
     liveRenderedSig = sig;
 
+    stopWatching();
     if (!live || !live.on) {
         container.innerHTML = emptyStateHTML(
             'ph-broadcast',
@@ -4812,7 +4821,7 @@ function renderLiveView(force) {
         return;
     }
 
-    const info = parseStreamUrl(live.url);
+    const info = liveInfo(live);
     if (!info.ok) {
         container.innerHTML = emptyStateHTML('ph-warning', 'El enlace de la transmisión no es válido', 'Avisa a un administrador para que lo corrija.');
         return;
@@ -4835,12 +4844,17 @@ function renderLiveView(force) {
                 </div>
             </div>
 
-            ${liveStageHTML(info)}
+            ${info.screen ? screenStageHTML() : liveStageHTML(info)}
 
             <div class="live-actions">
+                ${info.screen ? `
+                    <button type="button" class="live-btn-primary" onclick="fullScreen()">
+                        <i class="ph-bold ph-corners-out"></i> <span>Pantalla completa</span>
+                    </button>
+                ` : `
                 <a class="live-btn-primary" href="${escapeHtml(info.url)}" target="_blank" rel="noopener noreferrer">
                     <i class="ph-bold ph-arrow-square-out"></i> <span>Ver en vivo en ${escapeHtml(info.platform.label)}</span>
-                </a>
+                </a>`}
                 ${info.embed ? `
                     <button type="button" class="live-btn-secondary" onclick="toggleLiveInteractive(this)">
                         <i class="ph-bold ph-cursor-click"></i> <span>Controlar aquí</span>
@@ -4852,12 +4866,15 @@ function renderLiveView(force) {
             </div>
 
             <p class="live-note">
-                ${info.embed
+                ${info.screen
+                    ? (info.screen.audio ? 'El video empieza sin sonido: toca "Activar sonido" para escucharlo.' : 'Esta transmisión no lleva sonido.')
+                    : info.embed
                     ? 'La vista previa va sin sonido. Toca el video para abrir el en vivo en la plataforma, o usa "Controlar aquí" para manejar el reproductor desde esta página. Si la vista previa no carga, usa el botón "Ver en vivo".'
                     : escapeHtml(info.note || 'Esta plataforma no permite vista previa dentro de otras páginas. Toca la tarjeta o el botón para abrir el en vivo.')}
             </p>
         </div>
     `;
+    if (info.screen) watchScreen(info.screen);
 }
 
 function toggleLiveInteractive(btn) {
@@ -4870,7 +4887,7 @@ function toggleLiveInteractive(btn) {
 }
 
 function copyLiveLink() {
-    const url = state.live && state.live.url;
+    const url = state.live && (state.live.screen ? location.origin + VIEW_PATHS['view-live'] : state.live.url);
     if (!url) return;
     if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(url).then(
@@ -4898,8 +4915,8 @@ function renderLiveBanner() {
     const on = !!(live && live.on);
     banner.classList.toggle('hidden', !on);
     if (on && label) {
-        const info = parseStreamUrl(live.url);
-        label.textContent = `${live.name} está en vivo${info.ok ? ' en ' + info.platform.label : ''}`;
+        const info = liveInfo(live);
+        label.textContent = `${live.name} está en vivo${info.ok && !info.screen ? ' en ' + info.platform.label : ''}`;
     }
 }
 
@@ -5565,6 +5582,8 @@ async function handleLogin(e) {
 }
 
 function handleLogout() {
+    if (cast.stream) stopCast();
+    castReady = null;
     if (typeof lockUsersPanel === 'function' && usersPanelKey) lockUsersPanel();
     state.currentUser = null;
     saveState();
