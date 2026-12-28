@@ -51,7 +51,9 @@ function readRounds(evt) {
     out.push({
       key, label, ready, final: !!opts.final,
       done: ready && decided > 0 && (decided === real.length || !!opts.closed),
-      matches: round.matches, song: round.currentSong || round.song || '', mode: round.gameMode || ''
+      matches: round.matches, song: round.currentSong || round.song || '', mode: round.gameMode || '',
+      // BO3 / BO5: la primera partida es la de arriba y las demás van en "more"
+      more: [3, 5].includes(round.bestOf) && Array.isArray(round.more) ? round.more.slice(0, round.bestOf - 1) : []
     });
   };
 
@@ -101,7 +103,13 @@ function versusText(evt, r) {
 }
 
 function songText(r) {
-  const song = /^Canción Libre/i.test(r.song) ? 'Libre' : r.song;
+  const title = (text) => /^Canción Libre/i.test(text) ? 'Libre' : text;
+  if (r.more.length) {
+    const games = [{ song: r.song, gameMode: r.mode }, ...r.more];
+    return [`🔥 **BO${games.length}**`, ...games.map((g, i) =>
+      `**${i + 1}.** 🎵 ${bold(title(g.song), 150)}${g.gameMode ? ` · 🎮 ${bold(g.gameMode, 80)}` : ''}`)].join('\n');
+  }
+  const song = title(r.song);
   return [song && `🎵 Canción: ${bold(song, 150)}`, r.mode && `🎮 Modo: ${bold(r.mode, 80)}`].filter(Boolean).join('\n');
 }
 

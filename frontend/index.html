@@ -81,7 +81,7 @@
     <style id="toast-styles"></style>
 
     <!-- ARCHIVO DE ESTILOS EXTERNO -->
-    <link rel="stylesheet" href="/style.css?v=2026122702">
+    <link rel="stylesheet" href="/style.css?v=2026122801">
     <link rel="stylesheet" href="/marcos.css?v=2026122408">
 </head>
 <body class="bg-[#0d090a] text-zinc-100 min-h-screen flex flex-col font-sans selection:bg-wine-600 selection:text-white">
@@ -1082,6 +1082,13 @@
                             <div id="direct-participants-badges" class="flex flex-wrap gap-2"></div>
                         </div>
 
+                        <!-- FORMATO POR RONDA (BO1 / BO3 / BO5) -->
+                        <div class="bg-[#0c0c0e] border border-wine-900 rounded-xl p-4 space-y-3">
+                            <span class="block text-xs font-semibold text-wine-300 uppercase">Formato de cada ronda</span>
+                            <p class="text-xs text-slate-400">BO1: 1 canción. BO3: 3 canciones. BO5: 5 canciones. Se sortean de tus listas, cada una con su modo si activaste All Modes.</p>
+                            <div id="direct-round-formats"></div>
+                        </div>
+
                         <div class="pt-2 flex flex-col sm:flex-row justify-end gap-2">
                             <button onclick="shuffleDirectParticipants()" class="w-full sm:w-auto px-5 py-2.5 bg-wine-800 hover:bg-wine-700 text-white font-bold text-xs rounded-xl border border-wine-700 flex items-center justify-center space-x-2">
                                 <i class="ph-bold ph-shuffle"></i>
@@ -1320,7 +1327,7 @@
     <script src="/marcos.js?v=2026122408"></script>
     <script src="/paises.js?v=2026122601"></script>
     <script src="/rutas.js?v=2026122701"></script>
-    <script src="/script.js?v=2026122702"></script>
+    <script src="/script.js?v=2026122801"></script>
 
     <!-- MEJORAS EXTRA: swipe del carrusel, tap en móvil y aviso de servidor lento -->
     <script>

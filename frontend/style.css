@@ -2630,6 +2630,31 @@ button.bg-amber-600:hover, button.bg-amber-700:hover { background: #3a2229 !impo
 }
 .bk-tool:hover { background: #3f3f46; }
 
+/* BO3 / BO5: varias canciones por ronda */
+.bk-col-bo { width: 196px; }
+.bk-bo, .bk-bo-select {
+    height: 18px; flex-shrink: 0; padding: 0 6px; border-radius: 5px; font-size: 10px; font-weight: 800; line-height: 16px;
+    color: var(--text); background: var(--surface-3); border: 1px solid var(--border-strong);
+}
+.bk-bo-select { cursor: pointer; padding: 0 2px; }
+.bk-bo-select option { background: #1b1114; color: #fff; }
+.bk-game { width: 100%; height: 31px; flex-shrink: 0; display: flex; align-items: center; gap: 4px; text-align: left; }
+.bk-num { width: 12px; flex-shrink: 0; text-align: center; font-size: 11px; font-weight: 800; color: var(--text-2); }
+.bk-gtext { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.bk-gtext .bk-mode { max-width: 100%; }
+
+.bo-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.35rem 0; }
+.bo-all { border-bottom: 1px solid var(--border); margin-bottom: 0.4rem; padding-bottom: 0.6rem; }
+.bo-name { min-width: 0; font-size: 12px; font-weight: 700; color: var(--text); }
+.bo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); column-gap: 2rem; }
+.bo-opts { display: inline-flex; flex-shrink: 0; gap: 4px; }
+.bo-opts button {
+    min-width: 44px; height: 32px; border-radius: 7px; font-size: 12px; font-weight: 800; cursor: pointer;
+    color: var(--text-2); background: var(--surface-3); border: 1px solid var(--border-strong);
+}
+.bo-opts button:hover { color: var(--text); }
+.bo-opts button.active { color: #fff; background: var(--grad); border-color: transparent; }
+
 .bk-matches { flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: 6px; }
 .bk-match {
     border: 1px solid var(--border-strong); border-radius: 6px; overflow: hidden;
