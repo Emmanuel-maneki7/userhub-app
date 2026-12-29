@@ -1892,9 +1892,7 @@ function rerollDirectMode(group, idx, game = 0) {
     const g = r && r.song && (game ? (r.more || [])[game - 1] : r);
     if (!g) return;
     saveHistoryState();
-    const others = roundGames(r).map(x => x.gameMode);
-    const free = (evt.gameModePool || []).some(m => !others.includes(m));
-    g.gameMode = pickFresh(evt.gameModePool, directUsed(evt.direct, 'gameMode', r), free ? others : [g.gameMode]);
+    g.gameMode = pickRoundMode(evt, r, group, g, g.gameMode) || undefined;
     saveState();
     refreshTournamentViews();
 }
@@ -2664,16 +2662,44 @@ function fitRoundGames(rd) {
     return [rd, ...more];
 }
 
+// Modo para una partida de las llaves. Pensado para listas cortas (por ejemplo, 4 modos):
+//  - en la misma ronda salen distintos; si no alcanzan (BO5 con 4), el que falta se sortea entre todos
+//  - el Lower usa lo que no salió en el Upper que se juega a la par, y no repite el de su ronda anterior
+function pickRoundMode(evt, rd, group, game, except) {
+    const pool = [...new Set(evt.gameModePool || [])];
+    const d = evt.direct;
+    const modesOf = (x) => x ? roundGames(x).map(g => g.gameMode).filter(Boolean) : [];
+    const minus = (list, out) => list.filter(m => !out.includes(m));
+    const any = (list) => list[Math.floor(Math.random() * list.length)] || null;
+
+    const mine = fitRoundGames(rd).filter(g => g !== game).map(g => g.gameMode).filter(Boolean);
+    const options = minus(pool, except ? [except] : []);
+    const free = minus(options, mine);
+    if (!free.length) return any(options.length ? options : pool);
+
+    let tiers = [];
+    if (group === 'L') {
+        const upper = modesOf([...d.upper].reverse().find(x => x.song));
+        const before = modesOf(d.lower[d.lower.indexOf(rd) - 1]);
+        tiers = [minus(minus(free, upper), before), minus(free, before)];
+    } else if (group === 'U') {
+        const r = d.upper.indexOf(rd) + 1;
+        const pair = d.lower[r === 2 ? 0 : 2 * (r - 2) - 1]; // la ronda del Lower que se abre junto con esta
+        const playing = d.lower.filter(x => x === pair || (x.song && x.matches.some(m => m.playerA && m.playerB && !matchOutcome(m))));
+        tiers = [minus(free, playing.flatMap(modesOf))];
+    }
+    return pickFresh(tiers.find(x => x.length) || free, directUsed(d, 'gameMode', rd));
+}
+
 // Sortea lo que le falte a la ronda. Lo ya sorteado y el modo elegido a mano se respetan.
 function drawRoundGames(evt, rd, group) {
     const games = fitRoundGames(rd);
     const songs = directSongPool(evt, group);
-    const used = { song: directUsed(evt.direct, 'song', rd), gameMode: directUsed(evt.direct, 'gameMode', rd) };
+    const used = directUsed(evt.direct, 'song', rd);
     games.forEach(g => {
-        const mine = (what) => games.filter(x => x !== g).map(x => x[what]).filter(Boolean);
-        if (!g.song) g.song = pickFresh(songs, used.song, mine('song')) || pickDirectSong([]);
+        if (!g.song) g.song = pickFresh(songs, used, games.filter(x => x !== g).map(x => x.song).filter(Boolean)) || pickDirectSong([]);
         if (!g.gameMode) {
-            const mode = pickFresh(evt.gameModePool, used.gameMode, mine('gameMode'));
+            const mode = pickRoundMode(evt, rd, group, g);
             if (mode) g.gameMode = mode;
         }
     });
@@ -3231,12 +3257,16 @@ function setDirectMode(group, idx, game, mode) {
     refreshTournamentViews();
 }
 
-// Formato por ronda antes de generar el bracket. Sin "i" se aplica a todas.
+// Formato por ronda antes de generar el bracket. Sin "i" se aplica a todas; 'U' o 'L', a toda esa llave.
 function setRoundFormat(value, i) {
     const evt = state.activeEvent;
     if (!evt || evt.type !== 'DIRECT' || evt.status !== 'SETUP' || !BO_OPTIONS.includes(value)) return;
     if (i === undefined) evt.roundFormats = { '*': value };
-    else evt.roundFormats = { ...(evt.roundFormats || {}), [plannedDirectRounds(evt)[i]]: value };
+    else {
+        const names = plannedDirectRounds(evt);
+        const picked = i === 'U' ? names.filter(n => /^upper/i.test(n)) : i === 'L' ? names.filter(n => /^lower/i.test(n)) : [names[i]];
+        evt.roundFormats = { ...(evt.roundFormats || {}), ...Object.fromEntries(picked.map(n => [n, value])) };
+    }
     saveState();
     renderDirectRoundFormats();
 }
@@ -3259,7 +3289,8 @@ function renderDirectRoundFormats() {
             </span>
         </div>`;
     const formats = names.map(n => roundFormat(evt, n));
-    const all = formats.every(f => f === formats[0]) ? formats[0] : 0;
+    const common = (test) => { const f = formats.filter((_, i) => test(names[i])); return f.every(x => x === f[0]) ? f[0] : 0; };
+    const all = common(() => true);
 
     // Avisa si las listas no alcanzan para que nada se repita en todo el torneo
     const isLower = (i) => /^lower/i.test(names[i]);
@@ -3268,13 +3299,19 @@ function renderDirectRoundFormats() {
     const ownLower = evt.hasLower && (evt.lowerSongPool || []).length > 0;
     const lists = [['canciones', evt.songPool, ownLower ? count(i => !isLower(i)) : total]];
     if (ownLower) lists.push(['canciones del Lower', evt.lowerSongPool, count(isLower)]);
-    if ((evt.gameModePool || []).length) lists.push(['modos', evt.gameModePool, total]);
     const short = lists.map(([what, pool, need]) => [what, new Set(pool || []).size, need]).filter(([, have, need]) => have < need);
+
+    const modes = new Set(evt.gameModePool || []).size;
+    const modeNote = !modes ? '' : `Modos: tienes ${modes}. En cada ronda salen distintos` +
+        (evt.hasLower ? ' y al Lower le toca el que no salió en el Upper' : '') +
+        (Math.max(...formats) > modes ? '; cuando no alcanzan, los que faltan se sortean entre todos' : '') + '.';
 
     box.innerHTML = `
         ${row('Todas las rondas', all, '', 'bo-all')}
+        ${evt.hasLower ? row('Todo el Upper', common(n => /^upper/i.test(n)), ", 'U'") + row('Todo el Lower', common(n => /^lower/i.test(n)), ", 'L'") : ''}
         <div class="bo-grid">${names.map((n, i) => row(n, formats[i], `, ${i}`)).join('')}</div>
-${short.length ? `<p class="text-xs text-amber-300 mt-2">Para que nada se repita en todo el torneo te faltan: ${short.map(([what, have, need]) => `${need - have} ${what} (tienes ${have} de ${need})`).join(', ')}. Si no alcanzan, se repiten recién cuando ya salieron todos.</p>` : ''}
+${modeNote ? `<p class="text-xs text-slate-400 mt-2">${modeNote}</p>` : ''}
+${short.length ? `<p class="text-xs text-amber-300 mt-2">Para que ninguna se repita en todo el torneo te faltan: ${short.map(([what, have, need]) => `${need - have} ${what} (tienes ${have} de ${need})`).join(', ')}. Si no alcanzan, se repiten recién cuando ya salieron todos.</p>` : ''}
     `;
 }
 
@@ -3554,7 +3591,7 @@ function renderDirectBracketHTML(evt, isAdmin) {
     if (!d) return '';
 
     const usedModes = isAdmin ? directUsed(d, 'gameMode') : [];
-    const canBo = isAdmin && evt.type === 'DIRECT'; // BO3 / BO5 se elige solo en el Play Off Directo
+    const canBo = isAdmin && !d.legacy;
     const row = (rounds, group) => {
         const layout = { ...directHeadLayout(rounds, isAdmin, canBo), modes: evt.gameModePool || [], usedModes };
         return rounds.map((rd, i) => directRoundHTML(rd, group, i, isAdmin, layout)).join('');
